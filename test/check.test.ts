@@ -319,10 +319,14 @@ describe("skelpro check (CLI)", { timeout: 90_000 }, () => {
     expect(strict.status).toBe(1);
   });
 
-  it("--json prints only the report", async () => {
+  it("--json prints only the report, in the standard envelope", async () => {
     const r = await runCli(root, ["check", "--json"]);
     expect(r.status).toBe(1);
-    const report = JSON.parse(r.stdout);
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({ ok: false, command: "check", error: { code: "structure_problems" } });
+    expect(out.nextSteps).toContain("skelpro check --fix creates missing required folders");
+    const report = out.result;
+    expect(report.passed).toBe(false);
     expect(report.counts.error).toBe(1);
     expect(report.findings[0]).toMatchObject({ rule: "required", path: "tests/" });
   });

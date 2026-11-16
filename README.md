@@ -83,9 +83,10 @@ SkelPro displays available actions and guides users through common workflows.
 
 | Command | Description |
 |---------|-------------|
-| `skelpro launch` | Start the interactive CLI interface |
+| `skelpro launch` | Start the interactive menu (needs a terminal) |
+| `skelpro list` | List the templates available here |
 | `skelpro save <name> <path>` | Save an existing project as a reusable JSON template |
-| `skelpro create <project> <template>` | Generate a project from a template |
+| `skelpro create <project> <template>` | Generate a project from a template (a name from `skelpro list`, a file or a URL) |
 | `skelpro info <template>` | Show a template's name, description, variables and files |
 | `skelpro init-agents [path]` | Add `AGENTS.md`, pointer files and `.skelpro.json` to an existing project |
 | `skelpro check [path]` | Check a project's structure against its layout and rules |
@@ -105,6 +106,8 @@ SkelPro displays available actions and guides users through common workflows.
 | `--var <name=value>` | Set a template variable (repeatable) |
 | `--vars <file>` | Read template variables from a JSON file |
 | `-y, --yes` | Use defaults and never prompt; missing variables are an error |
+| `--dry-run` | Show the files that would be created, without writing anything |
+| `-f, --force` | Replace files that already exist (otherwise `create` refuses and lists them) |
 | `-i, --install` | Install dependencies after scaffolding |
 | `-w, --worktree` | Create as a new repository with a worktree (deprecated; use `skelpro agents spawn`) |
 | `-b, --branch <name>` | Specify the Git branch name for a worktree |
@@ -117,12 +120,14 @@ SkelPro displays available actions and guides users through common workflows.
 | `--description <text>` | Description for a v2 template |
 | `--include <glob>` | Always keep matching paths, even if ignored (repeatable) |
 | `--exclude <glob>` | Also skip matching paths (repeatable) |
+| `--dry-run` | Show what would be saved, without writing the template |
+| `-f, --force` | Replace an existing template file |
 
-### `info`
+### `list`
 
 | Option | Description |
 |--------|-------------|
-| `--json` | Print machine-readable JSON |
+| `--query <text>` | Only templates whose name or description contains this text |
 
 ### `init-agents`
 
@@ -137,7 +142,7 @@ SkelPro displays available actions and guides users through common workflows.
 
 | Option | Description |
 |--------|-------------|
-| `--template <path>` | Check against a template instead of `.skelpro.json` |
+| `--template <template>` | Check against a template (name, file or URL) instead of `.skelpro.json` |
 | `--var <name=value>` | Template variable, with `--template` (repeatable) |
 | `--json` | Print the report as JSON |
 | `--format <format>` | `text` (default), `json` or `github` (pull request annotations) |
@@ -182,8 +187,24 @@ SkelPro displays available actions and guides users through common workflows.
 
 | Option | Description |
 |--------|-------------|
+| `--json` | On every command: print one JSON object on stdout (see below) |
 | `-q, --quiet` | Don't print news or update notices |
 | `-v, --version` | Show the installed SkelPro version |
+
+Run `skelpro <command> --help` for examples.
+
+### Output for scripts and agents
+
+With `--json`, every command prints exactly one JSON object on stdout, in the same shape; progress and logs go to stderr:
+
+```json
+{ "ok": true, "command": "create", "result": { "projectDir": "...", "filesCreated": 5 }, "nextSteps": ["cd invoices-api", "npm install"], "warnings": [] }
+{ "ok": false, "command": "create", "error": { "code": "missing_variable", "message": "...", "fix": "..." } }
+```
+
+Exit codes: `0` success, `1` a problem with the input (the error says how to fix it), `2` SkelPro itself failed. (`skelpro check` uses `1` for structure problems and `2` when it can't run.)
+
+SkelPro never prompts without a terminal: a missing variable is an error that lists what's needed. News and update checks are skipped when output isn't a terminal, and when `CI`, `NO_COLOR`, `SKELPRO_QUIET` or `NO_UPDATE_NOTIFIER` is set.
 
 ---
 

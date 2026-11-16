@@ -24,10 +24,14 @@ export interface SaveRequest {
   exclude?: string[];
   overwrite: boolean;
   limits: Limits;
+  /** Work everything out but don't write the template file. */
+  dryRun?: boolean;
 }
 
 export interface SaveResult {
   templatePath: string;
+  dryRun: boolean;
+  written: boolean;
   format: 1 | 2;
   fileCount: number;
   bytes: number;
@@ -113,11 +117,15 @@ export function saveTemplate(request: SaveRequest): SaveResult {
     );
   }
 
-  fs.mkdirSync(outDir, { recursive: true });
-  fs.writeFileSync(templatePath, text, "utf8");
+  if (!request.dryRun) {
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(templatePath, text, "utf8");
+  }
 
   return {
     templatePath,
+    dryRun: Boolean(request.dryRun),
+    written: !request.dryRun,
     format: replacements ? 2 : 1,
     fileCount,
     bytes,

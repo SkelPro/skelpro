@@ -21,6 +21,7 @@ import { TemplateError, listPaths, parseTemplate } from "../template/render";
 import { SkelproError, toErrorPayload } from "../core/errors";
 import { assertInsideRoots } from "../core/roots";
 import { scaffoldProject } from "../core/scaffold";
+import { listTemplates } from "../core/catalog";
 import { saveTemplate } from "../core/save";
 import { buildReport, listProjectPaths } from "../check/check";
 import { loadCheckConfig } from "../check/config";
@@ -95,33 +96,8 @@ export function createServer(options: ServerOptions): McpServer {
       },
     },
     async ({ query }) =>
-      guard(async () => {
-        const { entries, limits } = context();
-        const q = query?.toLowerCase();
-        const templates = [];
-        for (const entry of entries) {
-          try {
-            const t = parseTemplate(await readTemplateEntry(entry, limits));
-            const item = {
-              name: entry.name,
-              origin: entry.origin,
-              ...(t.description ? { description: t.description } : {}),
-              ...(t.templateVersion ? { version: t.templateVersion } : {}),
-              format: t.version,
-              variables: t.variables,
-            };
-            if (!q || `${entry.name} ${t.name ?? ""} ${t.description ?? ""}`.toLowerCase().includes(q)) {
-              templates.push(item);
-            }
-          } catch (error) {
-            // One broken template shouldn't hide the others.
-            if (!q || entry.name.toLowerCase().includes(q)) {
-              templates.push({ name: entry.name, origin: entry.origin, error: toErrorPayload(error) });
-            }
-          }
-        }
-        return { templates };
-      }),
+      // Same listing as `skelpro list`.
+      guard(async () => ({ templates: await listTemplates({ cwd, home, query }) })),
   );
 
   server.registerTool(

@@ -3,9 +3,18 @@
 // Must be first: stops with a clear message on Node.js versions SkelPro doesn't support.
 import "./src/utils/require-node";
 import { Command } from "commander";
+import path from "path";
 import { VERSION } from "./src/utils/constant";
 import main from "./src/index";
-import { createTemplate, scaffoldTemplate, describeTemplate } from "./src/actions";
+import {
+  createProject,
+  describeTemplate,
+  printCreate,
+  printSave,
+  saveProject,
+  type TemplateInfo,
+} from "./src/actions";
+import { runCommand } from "./src/cli/output";
 import { cleanupWorktree } from "./src/hooks/cleanupWorktree";
 import { applyInitPlan, planInitAgents } from "./src/template/init-agents";
 import { buildReport, exitCodeFor, listProjectPaths } from "./src/check/check";
@@ -21,17 +30,11 @@ import {
   openRepo,
   spawnAgents,
 } from "./src/agents/agents";
-import {
-  discoverTemplates,
-  findTemplate,
-  limitsFrom,
-  loadConfig,
-  readTemplateEntry,
-  skelproHome,
-} from "./src/core/templates";
+import { limitsFrom, loadConfig, skelproHome } from "./src/core/templates";
+import { listTemplates, loadTemplate } from "./src/core/catalog";
 import { scaffoldProject } from "./src/core/scaffold";
+import { SkelproError } from "./src/core/errors";
 import installDeps from "./src/hooks/installDeps";
-import path from "path";
 
 // News and Updates...
 import logUpdates, { updatesDisabled } from "./src/hooks/logUpdates";
@@ -43,272 +46,377 @@ function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
+/** "Examples:" help text, shown by `skelpro <command> --help`. */
+function examples(...lines: string[]): string {
+  return `\nExamples:\n${lines.map((l) => `  $ ${l}`).join("\n")}\n`;
+}
+
+const JSON_HELP = "Print one JSON object on stdout (for agents and scripts)";
+const rel = (p: string) => path.relative(process.cwd(), p) || ".";
+
 program
   .name("skelpro")
   .usage("[options] [command]")
-  .description(
-    "A fast and simple tool to set up your project structure in seconds.",
-  )
+  .description("A fast and simple tool to set up your project structure in seconds.")
   .version(`Version ${VERSION}`, "-v, --version", "Output the version number")
-  .option("-q, --quiet", "Don't print news or update notices");
+  .option("-q, --quiet", "Don't print news or update notices")
+  .addHelpText(
+    "after",
+    "\nRun `skelpro <command> --help` for examples. Add --json to any command for machine-readable output.\n",
+  );
+
+// ---------------------------------------------------------------- launch
 
 program
   .command("launch")
-  .description("Launches the main CLI interface")
+  .description("Start the interactive menu (for people at a terminal)")
   .action(async () => {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      // Agents and scripts would hang on the menu forever.
+      throw new SkelproError(
+        "interactive_only",
+        "skelpro launch is an interactive menu and needs a terminal.",
+        "Use the commands directly: skelpro list, skelpro create, skelpro save. See skelpro --help.",
+      );
+    }
     await main();
   });
 
-program
-  .command("save <templateName> <projectPath>")
-  .description("Saves a new reusable project template")
-  .option(
-    "--include <glob>",
-    "Always keep paths matching this glob (repeatable)",
-    collect,
-    [],
-  )
-  .option(
-    "--exclude <glob>",
-    "Also skip paths matching this glob (repeatable)",
-    collect,
-    [],
-  )
-  .option(
-    "--var <name=value>",
-    "Replace this value with {{name}} to make a v2 template (repeatable)",
-    collect,
-    [],
-  )
-  .option("--description <text>", "Description for a v2 template")
-  .action(async (templateName, projectPath, opt) => {
-    await createTemplate(projectPath, templateName, {
-      include: opt.include,
-      exclude: opt.exclude,
-      vars: opt.var,
-      description: opt.description,
-    });
-  });
+// ---------------------------------------------------------------- list
 
 program
-  .command("cleanup <repoPath> <worktreePath>")
-  .description("Remove a Git worktree and clean related references (for agents)")
-  .option("-b, --branch <branchName>", "Also delete this branch")
-  .option(
-    "-f, --force",
-    "Discard uncommitted changes and delete the branch even if unmerged",
-  )
-  .action((repoPath, worktreePath, opt) => {
-    cleanupWorktree(repoPath, worktreePath, {
-      branch: opt.branch,
-      force: Boolean(opt.force),
-    });
-  });
+  .command("list")
+  .description("List the templates available here (repository, personal and configured remote)")
+  .option("--query <text>", "Only templates whose name or description contains this text")
+  .option("--json", JSON_HELP)
+  .addHelpText("after", examples("skelpro list", "skelpro list --query api --json"))
+  .action((opt) =>
+    runCommand("list", Boolean(opt.json), async () => {
+      const templates = await listTemplates({ cwd: process.cwd(), query: opt.query });
+      return {
+        result: { templates },
+        nextSteps: templates.length
+          ? ["skelpro info <template> to see a template's variables", "skelpro create <name> <template> to use one"]
+          : ["Add templates to .skelpro/templates/ in this repository or ~/.skelpro/templates/ (skelpro save creates them)"],
+        text: () => {
+          if (!templates.length) {
+            console.log("No templates found.");
+            console.log("Add .json templates to .skelpro/templates/ in this repository or to ~/.skelpro/templates/,");
+            console.log("or list remote ones in ~/.skelpro/config.json. `skelpro save` turns a project into a template.");
+            return;
+          }
+          const width = Math.max(4, ...templates.map((t) => t.name.length));
+          console.log(`${"NAME".padEnd(width)}  ORIGIN  DESCRIPTION`);
+          for (const t of templates) {
+            const about = t.error ? `(unreadable: ${t.error.message})` : (t.description ?? "");
+            console.log(`${t.name.padEnd(width)}  ${t.origin.padEnd(6)}  ${about}`.trimEnd());
+          }
+        },
+      };
+    }),
+  );
+
+// ---------------------------------------------------------------- info
+
+function printInfo(info: TemplateInfo, label: string): void {
+  console.log(`${info.name ?? label} (template v${info.version})`);
+  if (info.description) console.log(info.description);
+
+  const vars = Object.entries(info.variables);
+  console.log(`\nVariables${vars.length ? "" : ": none"}`);
+  for (const [name, def] of vars) {
+    const details = [
+      def.type,
+      def.default !== undefined ? `default ${JSON.stringify(def.default)}` : name === "projectName" ? "default: project name" : "required",
+      def.options ? `one of ${def.options.join("|")}` : "",
+      def.pattern ? `pattern ${def.pattern}` : "",
+    ].filter(Boolean);
+    console.log(`  ${name}  ${details.join(", ")}${def.description ? `  - ${def.description}` : ""}`);
+  }
+
+  console.log(`\nFiles (${info.files.length})`);
+  for (const file of info.files.slice(0, 50)) console.log(`  ${file}`);
+  if (info.files.length > 50) console.log(`  ...and ${info.files.length - 50} more`);
+
+  const layout = Object.entries(info.layout);
+  if (layout.length) {
+    console.log(`\nLayout (${layout.length})`);
+    for (const [p, entry] of layout) {
+      const notes = [entry.naming, entry.required ? "required" : "", entry.$when ? `when ${entry.$when}` : ""]
+        .filter(Boolean)
+        .join(", ");
+      console.log(`  ${p}/  ${entry.purpose}${notes ? `  [${notes}]` : ""}`);
+    }
+  }
+
+  if (info.rules.length) {
+    console.log(`\nRules (${info.rules.length})`);
+    for (const rule of info.rules) {
+      const what = "forbid" in rule ? `forbid ${rule.forbid}` : `${rule.match} expects ${rule.expect}`;
+      console.log(`  ${rule.id}  ${what}  [${rule.severity}]`);
+    }
+  }
+
+  if (info.version === 2) {
+    const agentFiles = [
+      ...(info.hasAgentsFile ? ["AGENTS.md", ...(info.agents?.pointerFiles ?? [])] : []),
+      ".skelpro.json",
+    ];
+    console.log(`\nGenerated for agents: ${agentFiles.join(", ")}`);
+  }
+}
 
 program
-  .command("create <projectName> <templatePath>")
-  .description("Creates a project using a local or remote JSON template")
-  .option("-i, --install", "Install dependencies flag")
-  .option("-w, --worktree", "Create as Git worktree")
-  .option("-b, --branch <branchName>", "Git branch name for worktree")
-  .option(
-    "--var <name=value>",
-    "Set a template variable (repeatable)",
-    collect,
-    [],
+  .command("info <template>")
+  .description("Show a template's name, description, variables and files")
+  .option("--json", JSON_HELP)
+  .addHelpText(
+    "after",
+    examples("skelpro info node-api", "skelpro info ./templates/node-api.json --json") +
+      "\n<template> is a name from `skelpro list`, a path to a template file, or a URL.\n",
   )
+  .action((template, opt) =>
+    runCommand("info", Boolean(opt.json), async () => {
+      const info = await describeTemplate(template);
+      return {
+        result: info,
+        nextSteps: [`skelpro create <name> ${template} --var name=value --dry-run to preview a project`],
+        text: () => printInfo(info, template),
+      };
+    }),
+  );
+
+// ---------------------------------------------------------------- create
+
+program
+  .command("create <projectName> <template>")
+  .description("Create a project from a template (a name from `skelpro list`, a file, or a URL)")
+  .option("--var <name=value>", "Set a template variable (repeatable)", collect, [])
   .option("--vars <file>", "Read template variables from a JSON file")
   .option("-y, --yes", "Use defaults and never prompt; missing variables are an error")
-  .action(async (projectName, templatePath, opt) => {
-    const worktree = Boolean(opt.worktree);
+  .option("--dry-run", "Show the files that would be created, without writing anything")
+  .option("-f, --force", "Replace files that already exist (otherwise SkelPro refuses)")
+  .option("-i, --install", "Install dependencies after creating the project")
+  .option("-w, --worktree", "Create as a new repository with a worktree (deprecated; use skelpro agents spawn)")
+  .option("-b, --branch <branchName>", "Git branch name for --worktree")
+  .option("--json", JSON_HELP)
+  .addHelpText(
+    "after",
+    examples(
+      "skelpro create invoices-api node-api --var port=8080",
+      "skelpro create invoices-api node-api --var port=8080 --dry-run --json",
+      "skelpro create my-app ./templates/react-app.json --yes --install",
+    ) + "\nMissing variables are prompted for at a terminal; with --yes or --json they are an error that lists what's needed.\n",
+  )
+  .action((projectName, template, opt) =>
+    runCommand("create", Boolean(opt.json), async () => {
+      const outcome = await createProject({
+        template,
+        name: projectName,
+        vars: opt.var,
+        varsFile: opt.vars,
+        yes: Boolean(opt.yes),
+        interactive: !opt.json,
+        dryRun: Boolean(opt.dryRun),
+        force: Boolean(opt.force),
+        install: Boolean(opt.install),
+        worktree: Boolean(opt.worktree),
+        branch: opt.branch,
+      });
+      return { ...outcome, text: () => printCreate(outcome) };
+    }),
+  );
 
-    if (worktree && !opt.branch) {
-      throw new Error("--branch is required when using --worktree");
-    }
-    if (worktree) {
-      console.error(
-        "Note: create --worktree is deprecated and will be removed in v2.0. " +
-          "For agent worktrees in an existing repository, use: skelpro agents spawn <name>",
-      );
-    }
-
-    await scaffoldTemplate(
-      templatePath,
-      projectName,
-      Boolean(opt.install),
-      worktree,
-      opt.branch,
-      { vars: opt.var, varsFile: opt.vars, yes: Boolean(opt.yes) },
-    );
-  });
+// ---------------------------------------------------------------- save
 
 program
-  .command("info <templatePath>")
-  .description("Show a template's name, description, variables and files")
-  .option("--json", "Print machine-readable JSON")
-  .action(async (templatePath, opt) => {
-    const info = await describeTemplate(templatePath);
+  .command("save <templateName> <projectPath>")
+  .description("Save a project folder as a reusable template (<templateName>.json)")
+  .option("--include <glob>", "Always keep paths matching this glob (repeatable)", collect, [])
+  .option("--exclude <glob>", "Also skip paths matching this glob (repeatable)", collect, [])
+  .option("--var <name=value>", "Replace this value with {{name}} to make a v2 template (repeatable)", collect, [])
+  .option("--description <text>", "Description for a v2 template")
+  .option("--dry-run", "Show what would be saved, without writing the template")
+  .option("-f, --force", "Replace an existing template file")
+  .option("--json", JSON_HELP)
+  .addHelpText(
+    "after",
+    examples(
+      "skelpro save node-api ./my-api",
+      "skelpro save node-api ./my-api --var projectName=my-api --var port=3000",
+      "skelpro save .skelpro/templates/node-api ./my-api --dry-run --json",
+    ),
+  )
+  .action((templateName, projectPath, opt) =>
+    runCommand("save", Boolean(opt.json), () => {
+      const outcome = saveProject({
+        templateName,
+        projectPath,
+        include: opt.include,
+        exclude: opt.exclude,
+        vars: opt.var,
+        description: opt.description,
+        dryRun: Boolean(opt.dryRun),
+        force: Boolean(opt.force),
+      });
+      const { result } = outcome;
+      return {
+        result,
+        warnings: outcome.warnings,
+        nextSteps: result.dryRun
+          ? ["Run the same command without --dry-run to save the template."]
+          : [`skelpro info ${rel(result.templatePath)} to check it`, "Commit the template so the team can use it"],
+        text: () => printSave({ result, warnings: [] }),
+      };
+    }),
+  );
 
-    if (opt.json) {
-      console.log(JSON.stringify(info, null, 2));
-      return;
-    }
-
-    console.log(`${info.name ?? templatePath} (template v${info.version})`);
-    if (info.description) console.log(info.description);
-
-    const vars = Object.entries(info.variables);
-    console.log(`\nVariables${vars.length ? "" : ": none"}`);
-    for (const [name, def] of vars) {
-      const details = [
-        def.type,
-        def.default !== undefined ? `default ${JSON.stringify(def.default)}` : name === "projectName" ? "default: project name" : "required",
-        def.options ? `one of ${def.options.join("|")}` : "",
-        def.pattern ? `pattern ${def.pattern}` : "",
-      ].filter(Boolean);
-      console.log(`  ${name}  ${details.join(", ")}${def.description ? `  - ${def.description}` : ""}`);
-    }
-
-    console.log(`\nFiles (${info.files.length})`);
-    for (const file of info.files.slice(0, 50)) console.log(`  ${file}`);
-    if (info.files.length > 50) console.log(`  ...and ${info.files.length - 50} more`);
-
-    const layout = Object.entries(info.layout);
-    if (layout.length) {
-      console.log(`\nLayout (${layout.length})`);
-      for (const [p, entry] of layout) {
-        const notes = [entry.naming, entry.required ? "required" : "", entry.$when ? `when ${entry.$when}` : ""]
-          .filter(Boolean)
-          .join(", ");
-        console.log(`  ${p}/  ${entry.purpose}${notes ? `  [${notes}]` : ""}`);
-      }
-    }
-
-    if (info.rules.length) {
-      console.log(`\nRules (${info.rules.length})`);
-      for (const rule of info.rules) {
-        const what = "forbid" in rule ? `forbid ${rule.forbid}` : `${rule.match} expects ${rule.expect}`;
-        console.log(`  ${rule.id}  ${what}  [${rule.severity}]`);
-      }
-    }
-
-    if (info.version === 2) {
-      const agentFiles = [
-        ...(info.hasAgentsFile ? ["AGENTS.md", ...(info.agents?.pointerFiles ?? [])] : []),
-        ".skelpro.json",
-      ];
-      console.log(`\nGenerated for agents: ${agentFiles.join(", ")}`);
-    }
-  });
+// ---------------------------------------------------------------- init-agents
 
 program
   .command("init-agents [projectPath]")
-  .description(
-    "Add AGENTS.md, pointer files and .skelpro.json to an existing project",
-  )
-  .option(
-    "--pointer <file>",
-    "Pointer file to add, linking to AGENTS.md (repeatable; default CLAUDE.md)",
-    collect,
-    [],
-  )
+  .description("Add AGENTS.md, pointer files and .skelpro.json to an existing project")
+  .option("--pointer <file>", "Pointer file to add, linking to AGENTS.md (repeatable; default CLAUDE.md)", collect, [])
   .option("--no-pointers", "Don't add any pointer files")
   .option("--dry-run", "Show what would change without writing anything")
   .option("-f, --force", "Regenerate an existing .skelpro.json")
-  .action((projectPath, opt) => {
-    const pointerFiles = opt.pointers
-      ? opt.pointer.length
-        ? opt.pointer
-        : ["CLAUDE.md"]
-      : [];
+  .option("--json", JSON_HELP)
+  .addHelpText("after", examples("skelpro init-agents", "skelpro init-agents ./shop-api --dry-run", "skelpro init-agents --pointer GEMINI.md"))
+  .action((projectPath, opt) =>
+    runCommand("init-agents", Boolean(opt.json), () => {
+      const pointerFiles = opt.pointers ? (opt.pointer.length ? opt.pointer : ["CLAUDE.md"]) : [];
+      const plan = planInitAgents(projectPath ?? ".", {
+        pointerFiles,
+        force: Boolean(opt.force),
+        skelproVersion: VERSION,
+      });
+      if (!opt.dryRun) applyInitPlan(plan);
 
-    const plan = planInitAgents(projectPath ?? ".", {
-      pointerFiles,
-      force: Boolean(opt.force),
-      skelproVersion: VERSION,
-    });
+      const touched = plan.changes.filter((c) => c.action !== "skip").map((c) => c.path);
+      const withTodos = touched.filter((p) => p === "AGENTS.md" || p === ".skelpro.json");
+      const nextSteps = opt.dryRun
+        ? ["Run the same command without --dry-run to make these changes."]
+        : withTodos.length
+          ? [`Replace the TODOs in ${withTodos.join(" and ")} with what each folder is for, then commit.`]
+          : [];
 
-    const verb = { create: "create", append: "update", replace: "replace", skip: "skip" } as const;
-    console.log(opt.dryRun ? "Dry run, nothing written:" : `Setting up ${plan.root} for coding agents:`);
-    for (const change of plan.changes) {
-      const why = change.action === "skip" ? ` (${change.reason})` : "";
-      console.log(`  ${verb[change.action].padEnd(7)} ${change.path}${why}`);
-    }
+      return {
+        result: {
+          projectDir: plan.root,
+          dryRun: Boolean(opt.dryRun),
+          changes: plan.changes.map((c) => ({ path: c.path, action: c.action, ...(c.action === "skip" ? { reason: c.reason } : {}) })),
+          layoutFolders: Object.keys(plan.layout).length,
+        },
+        nextSteps,
+        text: () => {
+          const verb = { create: "create", append: "update", replace: "replace", skip: "skip" } as const;
+          console.log(opt.dryRun ? "Dry run, nothing written:" : `Setting up ${plan.root} for coding agents:`);
+          for (const change of plan.changes) {
+            const why = change.action === "skip" ? ` (${change.reason})` : "";
+            console.log(`  ${verb[change.action].padEnd(7)} ${change.path}${why}`);
+          }
+          if (opt.dryRun) return;
+          console.log(
+            withTodos.length
+              ? `\nNext: replace the TODOs in ${withTodos.join(" and ")} with what each folder is for, then commit.`
+              : "\nNothing to add.",
+          );
+        },
+      };
+    }),
+  );
 
-    if (opt.dryRun) return;
-    applyInitPlan(plan);
-
-    const touched = plan.changes.filter((c) => c.action !== "skip").map((c) => c.path);
-    const withTodos = touched.filter((p) => p === "AGENTS.md" || p === ".skelpro.json");
-    console.log(
-      withTodos.length
-        ? `\nNext: replace the TODOs in ${withTodos.join(" and ")} with what each folder is for, then commit.`
-        : "\nNothing to add.",
-    );
-  });
+// ---------------------------------------------------------------- check
 
 program
   .command("check [projectPath]")
   .description("Check a project's structure against its layout and rules")
-  .option("--template <path>", "Check against a template instead of .skelpro.json")
-  .option(
-    "--var <name=value>",
-    "Template variable, with --template (repeatable)",
-    collect,
-    [],
-  )
-  .option("--json", "Print the report as JSON")
+  .option("--template <template>", "Check against a template (name, file or URL) instead of .skelpro.json")
+  .option("--var <name=value>", "Template variable, with --template (repeatable)", collect, [])
+  .option("--json", JSON_HELP)
   .option("--format <format>", "Output format: text, json or github", "text")
   .option("--strict", "Fail on warnings too, not just errors")
   .option("--fix", "Create missing required folders (never moves, renames or deletes)")
   .option("--staged", "Only report problems in staged files (for pre-commit hooks)")
   .option("--changed", "Only report problems in staged, unstaged and untracked files")
-  .action(async (projectPath, opt) => {
-    const dir = path.resolve(projectPath ?? ".");
+  .addHelpText(
+    "after",
+    examples("skelpro check", "skelpro check --json", "skelpro check --format github", "skelpro check --staged") +
+      "\nExit codes: 0 clean, 1 problems found (warnings only with --strict), 2 the check couldn't run.\n",
+  )
+  .action((projectPath, opt) => {
     const format: string = opt.json ? "json" : opt.format;
+    return runCommand(
+      "check",
+      format === "json",
+      async () => {
+        const dir = path.resolve(projectPath ?? ".");
+        if (!["text", "json", "github"].includes(format)) {
+          throw new Error(`Unknown --format "${format}"; use text, json or github.`);
+        }
+        if (opt.staged && opt.changed) throw new Error("Use either --staged or --changed, not both.");
+        const vars: Record<string, string> = {};
+        for (const pair of opt.var as string[]) {
+          const eq = pair.indexOf("=");
+          if (eq <= 0) throw new Error(`Invalid --var "${pair}": use --var name=value.`);
+          vars[pair.slice(0, eq)] = pair.slice(eq + 1);
+        }
+        if (Object.keys(vars).length && !opt.template) throw new Error("--var only applies with --template.");
 
-    try {
-      if (!["text", "json", "github"].includes(format)) {
-        throw new Error(`Unknown --format "${format}"; use text, json or github.`);
-      }
-      if (opt.staged && opt.changed) {
-        throw new Error("Use either --staged or --changed, not both.");
-      }
-      const vars: Record<string, string> = {};
-      for (const pair of opt.var as string[]) {
-        const eq = pair.indexOf("=");
-        if (eq <= 0) throw new Error(`Invalid --var "${pair}": use --var name=value.`);
-        vars[pair.slice(0, eq)] = pair.slice(eq + 1);
-      }
-      if (Object.keys(vars).length && !opt.template) {
-        throw new Error("--var only applies with --template.");
-      }
+        let templateJson: unknown;
+        let templateSource: string | undefined;
+        if (opt.template) {
+          const loaded = await loadTemplate(opt.template, { cwd: process.cwd() });
+          templateJson = loaded.json;
+          templateSource = loaded.source;
+        }
+        const loaded = await loadCheckConfig(dir, { template: templateSource, templateJson, vars });
 
-      const loaded = await loadCheckConfig(dir, { template: opt.template, vars });
+        const kind: CheckScope | undefined = opt.staged ? "staged" : opt.changed ? "changed" : undefined;
+        const scope = kind ? { kind, files: changedPaths(dir, kind) } : undefined;
 
-      const kind: CheckScope | undefined = opt.staged ? "staged" : opt.changed ? "changed" : undefined;
-      const scope = kind ? { kind, files: changedPaths(dir, kind) } : undefined;
+        let project = listProjectPaths(dir);
+        let fixed: string[] | undefined;
+        if (opt.fix) {
+          fixed = fixMissingFolders(dir, loaded.config, project);
+          project = listProjectPaths(dir); // check again, after the fix
+        }
 
-      let project = listProjectPaths(dir);
-      let fixed: string[] | undefined;
-      if (opt.fix) {
-        fixed = fixMissingFolders(dir, loaded.config, project);
-        project = listProjectPaths(dir); // check again, after the fix
-      }
+        const report = buildReport(loaded.config, project, loaded.template, { scope, fixed });
+        const exitCode = exitCodeFor(report, Boolean(opt.strict));
+        const passed = exitCode === 0;
+        const naming = report.findings.filter((f) => f.suggestion).map((f) => f.suggestion!);
 
-      const report = buildReport(loaded.config, project, loaded.template, { scope, fixed });
-
-      if (format === "json") process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-      else if (format === "github") process.stdout.write(formatGithub(report, path.basename(dir)));
-      else process.stdout.write(formatText(report, path.basename(dir)));
-
-      process.exitCode = exitCodeFor(report, Boolean(opt.strict));
-    } catch (error) {
-      // 2 = SkelPro couldn't run the check, as opposed to 1 = the project has errors.
-      console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
-      process.exitCode = 2;
-    }
+        return {
+          result: { ...report, passed },
+          exitCode,
+          ...(passed
+            ? {}
+            : {
+                error: {
+                  code: "structure_problems",
+                  message: `${report.counts.error} error(s) and ${report.counts.warn} warning(s) found`,
+                  fix: "Fix each finding in result.findings, then run skelpro check again.",
+                },
+              }),
+          nextSteps: passed
+            ? []
+            : [
+                ...(report.findings.some((f) => f.rule === "required") ? ["skelpro check --fix creates missing required folders"] : []),
+                ...naming,
+              ],
+          text: () =>
+            process.stdout.write(
+              format === "github" ? formatGithub(report, path.basename(dir)) : formatText(report, path.basename(dir)),
+            ),
+        };
+      },
+      // 2 = SkelPro couldn't run the check, as opposed to 1 = the project has problems.
+      { errorExitCode: 2 },
+    );
   });
+
+// ---------------------------------------------------------------- agents
 
 const agents = program
   .command("agents")
@@ -323,88 +431,160 @@ agents
   .option("--scaffold <template>", "Add a feature skeleton from this named template to each worktree")
   .option("--var <name=value>", "Template variable for --scaffold (repeatable)", collect, [])
   .option("-i, --install", "Install dependencies in each worktree")
-  .action(async (names: string[], opt) => {
-    const home = skelproHome();
-    const repo = openRepo(process.cwd());
-    const config = loadAgentsConfig(repo, home);
+  .option("--json", JSON_HELP)
+  .addHelpText(
+    "after",
+    examples(
+      "skelpro agents spawn invoices-api auth-refactor --from main",
+      "skelpro agents spawn --count 3 --prefix try --from main",
+      "skelpro agents spawn invoices-api --scaffold feature-module --var featureName=invoices",
+    ),
+  )
+  .action((names: string[], opt) =>
+    runCommand("agents spawn", Boolean(opt.json), async () => {
+      const home = skelproHome();
+      const repo = openRepo(process.cwd());
+      const config = loadAgentsConfig(repo, home);
 
-    if (opt.count !== undefined && names.length) throw new Error("Use either names or --count, not both.");
-    const toSpawn = opt.count !== undefined ? numberedNames(repo, opt.prefix, Number(opt.count)) : names;
-    if (opt.var.length && !opt.scaffold) throw new Error("--var only applies with --scaffold.");
+      if (opt.count !== undefined && names.length) throw new Error("Use either names or --count, not both.");
+      const toSpawn = opt.count !== undefined ? numberedNames(repo, opt.prefix, Number(opt.count)) : names;
+      if (opt.var.length && !opt.scaffold) throw new Error("--var only applies with --scaffold.");
 
-    // Load the template before creating anything, so a typo fails fast.
-    let template: { json: unknown; source: string } | undefined;
-    const templateConfig = loadConfig(home);
-    const limits = limitsFrom(templateConfig);
-    if (opt.scaffold) {
-      const entry = findTemplate(opt.scaffold, discoverTemplates(repo.root, home, templateConfig));
-      template = { json: await readTemplateEntry(entry, limits), source: entry.location };
-    }
-    const variables: Record<string, string> = {};
-    for (const pair of opt.var as string[]) {
-      const eq = pair.indexOf("=");
-      if (eq <= 0) throw new Error(`Invalid --var "${pair}": use --var name=value.`);
-      variables[pair.slice(0, eq)] = pair.slice(eq + 1);
-    }
-
-    const created = spawnAgents(repo, { names: toSpawn, from: opt.from, config });
-    for (const agent of created) {
-      console.log(`Created ${agent.name}: branch ${agent.branch} from ${agent.base}, at ${path.relative(process.cwd(), agent.path)}`);
-      if (template) {
-        const result = await scaffoldProject({
-          json: template.json,
-          source: template.source,
-          targetDir: agent.path,
-          variables,
-          dryRun: false,
-          overwrite: false,
-          limits,
-        });
-        console.log(`  added ${result.files.length} file(s) from ${opt.scaffold}`);
+      // Load the template before creating anything, so a typo fails fast.
+      const limits = limitsFrom(loadConfig(home));
+      const template = opt.scaffold ? await loadTemplate(opt.scaffold, { cwd: repo.root, home }) : undefined;
+      const variables: Record<string, string> = {};
+      for (const pair of opt.var as string[]) {
+        const eq = pair.indexOf("=");
+        if (eq <= 0) throw new Error(`Invalid --var "${pair}": use --var name=value.`);
+        variables[pair.slice(0, eq)] = pair.slice(eq + 1);
       }
-      if (opt.install) await installDeps(agent.path);
-    }
-  });
+
+      const created: Array<{ name: string; branch: string; base: string; path: string; scaffoldedFiles?: number }> = [];
+      for (const agent of spawnAgents(repo, { names: toSpawn, from: opt.from, config })) {
+        const entry: (typeof created)[number] = { name: agent.name, branch: agent.branch, base: agent.base, path: agent.path };
+        if (template) {
+          const result = await scaffoldProject({
+            json: template.json,
+            source: template.source,
+            targetDir: agent.path,
+            variables,
+            dryRun: false,
+            overwrite: false,
+            limits,
+          });
+          entry.scaffoldedFiles = result.files.length;
+        }
+        if (opt.install) await installDeps(agent.path);
+        created.push(entry);
+      }
+
+      return {
+        result: { created },
+        nextSteps: created.map((a) => `cd ${rel(a.path)}`),
+        text: () => {
+          for (const a of created) {
+            console.log(`Created ${a.name}: branch ${a.branch} from ${a.base}, at ${rel(a.path)}`);
+            if (a.scaffoldedFiles !== undefined) console.log(`  added ${a.scaffoldedFiles} file(s) from ${opt.scaffold}`);
+          }
+        },
+      };
+    }),
+  );
 
 agents
   .command("list")
   .description("List agent worktrees: branch, base, commits ahead, uncommitted changes")
-  .option("--json", "Print JSON")
-  .action((opt) => {
-    const statuses = agentStatuses(openRepo(process.cwd()));
-    if (opt.json) {
-      process.stdout.write(`${JSON.stringify(statuses, null, 2)}\n`);
-      return;
-    }
-    if (!statuses.length) {
-      console.log("No agent worktrees. Create one with: skelpro agents spawn <name>");
-      return;
-    }
-    const rows = statuses.map((s) => [
-      s.name,
-      s.branch,
-      s.base,
-      String(s.ahead),
-      s.state === "missing" ? "missing" : s.state === "detached" ? "not a worktree" : s.changes ? `${s.changes} file${s.changes > 1 ? "s" : ""}` : "clean",
-      path.relative(process.cwd(), s.path),
-    ]);
-    const header = ["NAME", "BRANCH", "BASE", "AHEAD", "CHANGES", "PATH"];
-    const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
-    for (const row of [header, ...rows]) console.log(row.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd());
-  });
+  .option("--json", JSON_HELP)
+  .addHelpText("after", examples("skelpro agents list", "skelpro agents list --json"))
+  .action((opt) =>
+    runCommand("agents list", Boolean(opt.json), () => {
+      const statuses = agentStatuses(openRepo(process.cwd()));
+      return {
+        result: { agents: statuses },
+        nextSteps: statuses.length ? [] : ["skelpro agents spawn <name> creates one"],
+        text: () => {
+          if (!statuses.length) {
+            console.log("No agent worktrees. Create one with: skelpro agents spawn <name>");
+            return;
+          }
+          const rows = statuses.map((s) => [
+            s.name,
+            s.branch,
+            s.base,
+            String(s.ahead),
+            s.state === "missing"
+              ? "missing"
+              : s.state === "detached"
+                ? "not a worktree"
+                : s.changes
+                  ? `${s.changes} file${s.changes > 1 ? "s" : ""}`
+                  : "clean",
+            rel(s.path),
+          ]);
+          const header = ["NAME", "BRANCH", "BASE", "AHEAD", "CHANGES", "PATH"];
+          const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
+          for (const row of [header, ...rows]) console.log(row.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd());
+        },
+      };
+    }),
+  );
 
 agents
   .command("cleanup [names...]")
   .description("Remove agent worktrees and their branches (refuses to lose work without --force)")
   .option("--merged", "Remove every agent worktree whose branch has no commits beyond its base")
   .option("-f, --force", "Discard uncommitted changes and delete unmerged branches")
-  .action((names: string[], opt) => {
-    const result = cleanupAgents(openRepo(process.cwd()), { names, merged: Boolean(opt.merged), force: Boolean(opt.force) });
-    for (const name of result.removed) console.log(`Removed ${name}`);
-    for (const { name, reason } of result.refused) console.error(`Kept ${name}: ${reason}`);
-    if (!result.removed.length && !result.refused.length) console.log("Nothing to clean up.");
-    if (result.refused.length) process.exitCode = 1;
-  });
+  .option("--json", JSON_HELP)
+  .addHelpText("after", examples("skelpro agents cleanup invoices-api", "skelpro agents cleanup --merged"))
+  .action((names: string[], opt) =>
+    runCommand("agents cleanup", Boolean(opt.json), () => {
+      const result = cleanupAgents(openRepo(process.cwd()), {
+        names,
+        merged: Boolean(opt.merged),
+        force: Boolean(opt.force),
+      });
+      const kept = result.refused.length > 0;
+      return {
+        result,
+        ...(kept
+          ? {
+              exitCode: 1,
+              error: {
+                code: "kept_work",
+                message: `Kept ${result.refused.length} worktree(s) that would have lost work: ${result.refused.map((r) => r.name).join(", ")}`,
+                fix: "Commit or merge the work first, or rerun with --force to discard it.",
+              },
+            }
+          : {}),
+        text: () => {
+          for (const name of result.removed) console.log(`Removed ${name}`);
+          for (const { name, reason } of result.refused) console.error(`Kept ${name}: ${reason}`);
+          if (!result.removed.length && !kept) console.log("Nothing to clean up.");
+        },
+      };
+    }),
+  );
+
+// ---------------------------------------------------------------- deprecated cleanup
+
+program
+  .command("cleanup <repoPath> <worktreePath>")
+  .description("Remove a worktree made by create --worktree (deprecated; use skelpro agents cleanup)")
+  .option("-b, --branch <branchName>", "Also delete this branch")
+  .option("-f, --force", "Discard uncommitted changes and delete the branch even if unmerged")
+  .option("--json", JSON_HELP)
+  .action((repoPath, worktreePath, opt) =>
+    runCommand("cleanup", Boolean(opt.json), () => {
+      cleanupWorktree(repoPath, worktreePath, { branch: opt.branch, force: Boolean(opt.force) });
+      return {
+        result: { removed: path.resolve(worktreePath), ...(opt.branch ? { branch: opt.branch } : {}) },
+        text: () => {},
+      };
+    }),
+  );
+
+// ---------------------------------------------------------------- mcp
 
 program
   .command("mcp")
@@ -416,6 +596,7 @@ program
     [],
   )
   .option("--print-config", "Print the JSON most MCP clients need to run this server, then exit")
+  .addHelpText("after", examples("skelpro mcp --print-config", "claude mcp add skelpro -- npx -y skelpro mcp"))
   .action(async (opt) => {
     if (opt.printConfig) {
       const config = { mcpServers: { skelpro: { command: "npx", args: ["-y", "skelpro", "mcp"] } } };
@@ -426,6 +607,8 @@ program
     const { runStdioServer } = await import("./src/mcp/server");
     await runStdioServer({ cwd: process.cwd(), roots: opt.root });
   });
+
+// ---------------------------------------------------------------- news
 
 // Runs after every command completes successfully
 program.hook("postAction", async (_program, actionCommand) => {
@@ -451,8 +634,9 @@ async function run() {
   try {
     await program.parseAsync(process.argv);
   } catch (error) {
-    // Agents and CI rely on the exit code, so failures must never exit 0.
-    console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+    // Errors outside runCommand (e.g. launch). Agents and CI rely on the exit code.
+    const fix = error instanceof SkelproError && error.fix ? `\nFix: ${error.fix}` : "";
+    console.error(`Error: ${error instanceof Error ? error.message : String(error)}${fix}`);
     process.exitCode = 1;
   }
 }
