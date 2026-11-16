@@ -186,6 +186,8 @@ my-api/
 ├── AGENTS.md        # instructions + a generated "Project layout" section
 ├── CLAUDE.md        # one line pointing to AGENTS.md (optional)
 ├── .skelpro.json    # manifest: template, variables, layout and rules
+├── .claude/skills/skelpro/   # the SkelPro Agent Skill, for Claude Code
+├── .agents/skills/skelpro/   # the same skill, for Codex
 └── ...project files
 ```
 
@@ -235,7 +237,10 @@ Use pnpm. Run `pnpm test` before finishing. Never edit generated files in src/ge
 - `src/services/`: business logic; no HTTP or database imports
 - `tests/`: integration tests (required)
 
-Check structure with `npx skelpro check`.
+## Creating new code
+
+- New projects, services and modules: use the `skelpro` skill, or run `npx -y skelpro list` to see templates. Do not hand-write boilerplate a template already provides.
+- Before finishing any task, run `npx -y skelpro check` and fix all errors.
 ```
 
 `src/db` is left out because its `$when` is false. With `--var database=postgres` it would be listed too.
@@ -302,7 +307,8 @@ Most work happens in projects that weren't made with SkelPro. `init-agents` adds
 skelpro init-agents                      # in the project folder; adds AGENTS.md, CLAUDE.md, .skelpro.json
 skelpro init-agents ./shop-api --dry-run # show what would change, write nothing
 skelpro init-agents --pointer GEMINI.md --pointer .cursor/rules/agents.mdc
-skelpro init-agents --no-pointers        # only AGENTS.md and .skelpro.json
+skelpro init-agents --no-pointers        # no CLAUDE.md pointer
+skelpro init-agents --no-skill           # don't install the Agent Skill
 ```
 
 It infers a starting layout from the folders that exist: every top-level folder, plus one level inside `src`, `app`, `lib`, `packages`, `apps` and `services`. Folders that `save` would skip (`node_modules`, build output, anything in `.gitignore`) and hidden folders are left out. Each purpose is written as `TODO: describe what belongs here`, and the instructions as a TODO too, for you to replace:
@@ -318,7 +324,10 @@ TODO: describe how to build, test and run this project, and any conventions agen
 - `src/routes/`: TODO: describe what belongs here
 - `tests/`: TODO: describe what belongs here
 
-Check structure with `npx skelpro check`.
+## Creating new code
+
+- New projects, services and modules: use the `skelpro` skill, or run `npx -y skelpro list` to see templates. Do not hand-write boilerplate a template already provides.
+- Before finishing any task, run `npx -y skelpro check` and fix all errors.
 ```
 
 It never overwrites your work:

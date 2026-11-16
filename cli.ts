@@ -35,6 +35,7 @@ import { listTemplates, loadTemplate } from "./src/core/catalog";
 import { scaffoldProject } from "./src/core/scaffold";
 import { SkelproError } from "./src/core/errors";
 import installDeps from "./src/hooks/installDeps";
+import { SKILL_AGENTS, installSkill, type SkillAgent } from "./src/skill/install";
 
 // News and Updates...
 import logUpdates, { updatesDisabled } from "./src/hooks/logUpdates";
@@ -199,6 +200,7 @@ program
   .option("-i, --install", "Install dependencies after creating the project")
   .option("-w, --worktree", "Create as a new repository with a worktree (deprecated; use skelpro agents spawn)")
   .option("-b, --branch <branchName>", "Git branch name for --worktree")
+  .option("--no-skill", "Don't add the SkelPro Agent Skill (.claude/skills, .agents/skills) to the project")
   .option("--json", JSON_HELP)
   .addHelpText(
     "after",
@@ -222,6 +224,7 @@ program
         install: Boolean(opt.install),
         worktree: Boolean(opt.worktree),
         branch: opt.branch,
+        skill: opt.skill,
       });
       return { ...outcome, text: () => printCreate(outcome) };
     }),
@@ -280,6 +283,7 @@ program
   .option("--no-pointers", "Don't add any pointer files")
   .option("--dry-run", "Show what would change without writing anything")
   .option("-f, --force", "Regenerate an existing .skelpro.json")
+  .option("--no-skill", "Don't install the SkelPro Agent Skill for Claude Code and Codex")
   .option("--json", JSON_HELP)
   .addHelpText("after", examples("skelpro init-agents", "skelpro init-agents ./shop-api --dry-run", "skelpro init-agents --pointer GEMINI.md"))
   .action((projectPath, opt) =>
@@ -291,6 +295,7 @@ program
         skelproVersion: VERSION,
       });
       if (!opt.dryRun) applyInitPlan(plan);
+      const skill = opt.skill ? installSkill({ cwd: plan.root, dryRun: Boolean(opt.dryRun) }) : [];
 
       const touched = plan.changes.filter((c) => c.action !== "skip").map((c) => c.path);
       const withTodos = touched.filter((p) => p === "AGENTS.md" || p === ".skelpro.json");
@@ -306,6 +311,7 @@ program
           dryRun: Boolean(opt.dryRun),
           changes: plan.changes.map((c) => ({ path: c.path, action: c.action, ...(c.action === "skip" ? { reason: c.reason } : {}) })),
           layoutFolders: Object.keys(plan.layout).length,
+          skill,
         },
         nextSteps,
         text: () => {
@@ -315,6 +321,7 @@ program
             const why = change.action === "skip" ? ` (${change.reason})` : "";
             console.log(`  ${verb[change.action].padEnd(7)} ${change.path}${why}`);
           }
+          for (const s of skill) console.log(`  ${s.action.padEnd(7)} ${rel(s.path)} (Agent Skill for ${s.agent})${s.reason ? `: ${s.reason}` : ""}`);
           if (opt.dryRun) return;
           console.log(
             withTodos.length
@@ -584,7 +591,79 @@ program
     }),
   );
 
+// ---------------------------------------------------------------- install-skill
+
+program
+  .command("install-skill")
+  .description("Install the SkelPro Agent Skill so Claude Code and Codex know when to use SkelPro")
+  .option("-g, --global", "Install in your personal folders (~/.claude/skills, ~/.agents/skills) for all projects")
+  .option("--agent <agent>", "Only one agent: claude or codex")
+  .option("-f, --force", "Replace a copy you edited, or a skill named skelpro that SkelPro didn't install")
+  .option("--dry-run", "Show what would change without writing anything")
+  .option("--json", JSON_HELP)
+  .addHelpText(
+    "after",
+    examples("skelpro install-skill", "skelpro install-skill --global", "skelpro install-skill --agent codex") +
+      "\nProject installs go to .claude/skills/skelpro/ and .agents/skills/skelpro/ at the repository root; commit them to share with the team.\n" +
+      "An installed copy is only replaced when it's unchanged since SkelPro wrote it, unless you pass --force.\n",
+  )
+  .action((opt) =>
+    runCommand("install-skill", Boolean(opt.json), () => {
+      if (opt.agent !== undefined && !SKILL_AGENTS.includes(opt.agent)) {
+        throw new Error(`Unknown --agent "${opt.agent}"; use claude or codex.`);
+      }
+      const results = installSkill({
+        global: Boolean(opt.global),
+        agents: opt.agent ? [opt.agent as SkillAgent] : undefined,
+        force: Boolean(opt.force),
+        dryRun: Boolean(opt.dryRun),
+      });
+      const skipped = results.filter((r) => r.action === "skipped");
+      return {
+        result: { dryRun: Boolean(opt.dryRun), skills: results },
+        warnings: skipped.map((r) => `${r.path}: ${r.reason}`),
+        nextSteps:
+          opt.global || opt.dryRun
+            ? []
+            : ["Commit .claude/skills/skelpro and .agents/skills/skelpro so everyone's agents get the skill"],
+        text: () => {
+          if (opt.dryRun) console.log("Dry run, nothing written:");
+          for (const r of results) {
+            console.log(`  ${r.action.padEnd(9)} ${r.agent.padEnd(6)} ${r.path}${r.reason ? ` (${r.reason})` : ""}`);
+          }
+        },
+      };
+    }),
+  );
+
 // ---------------------------------------------------------------- mcp
+
+/** Setup snippets for MCP clients (`skelpro mcp --print-config <client>`). */
+function mcpClientConfig(client: string): string {
+  switch (client) {
+    case "json":
+      return `${JSON.stringify({ mcpServers: { skelpro: { command: "npx", args: ["-y", "skelpro", "mcp"] } } }, null, 2)}\n`;
+    case "claude":
+      return [
+        "# Claude Code: run this once (add --scope project to share it via .mcp.json):",
+        "claude mcp add skelpro -- npx -y skelpro mcp",
+        "",
+      ].join("\n");
+    case "codex":
+      return [
+        "# Codex: run this once,",
+        "codex mcp add skelpro -- npx -y skelpro mcp",
+        "",
+        "# or add this to ~/.codex/config.toml (or .codex/config.toml in a trusted project):",
+        "[mcp_servers.skelpro]",
+        'command = "npx"',
+        'args = ["-y", "skelpro", "mcp"]',
+        "",
+      ].join("\n");
+    default:
+      throw new Error(`Unknown client "${client}" for --print-config; use json, claude or codex.`);
+  }
+}
 
 program
   .command("mcp")
@@ -595,12 +674,17 @@ program
     collect,
     [],
   )
-  .option("--print-config", "Print the JSON most MCP clients need to run this server, then exit")
-  .addHelpText("after", examples("skelpro mcp --print-config", "claude mcp add skelpro -- npx -y skelpro mcp"))
+  .option(
+    "--print-config [client]",
+    "Print setup for an MCP client, then exit: json (default; Cursor, Claude Desktop and most others), claude or codex",
+  )
+  .addHelpText(
+    "after",
+    examples("skelpro mcp --print-config", "skelpro mcp --print-config claude", "skelpro mcp --print-config codex"),
+  )
   .action(async (opt) => {
-    if (opt.printConfig) {
-      const config = { mcpServers: { skelpro: { command: "npx", args: ["-y", "skelpro", "mcp"] } } };
-      process.stdout.write(`${JSON.stringify(config, null, 2)}\n`);
+    if (opt.printConfig !== undefined) {
+      process.stdout.write(mcpClientConfig(opt.printConfig === true ? "json" : String(opt.printConfig)));
       return;
     }
     // Loaded only here, so other commands don't pay for the SDK.

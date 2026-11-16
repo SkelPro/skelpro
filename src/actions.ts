@@ -70,6 +70,8 @@ export interface CreateOptions {
   install?: boolean;
   worktree?: boolean;
   branch?: string;
+  /** Add the SkelPro Agent Skill to v2 projects (default true). */
+  skill?: boolean;
 }
 
 export interface CreateResult {
@@ -123,6 +125,7 @@ export async function createProject(options: CreateOptions): Promise<CreateOutco
     targetDir,
     variables: provided,
     ask: options.interactive && canPrompt(options.yes) ? askForVariables : undefined,
+    skill: options.skill,
   });
   const planned = planTree(targetDir, prepared.tree, limitsFrom(loadConfig()));
   const agentsMd = planned.files.includes("AGENTS.md");

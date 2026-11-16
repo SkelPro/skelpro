@@ -181,7 +181,9 @@ describe("scaffold_project", () => {
     });
     expect(isError).toBe(false);
     expect(data).toMatchObject({ targetDir: "billing", dryRun: true, written: false, conflicts: [] });
-    expect(data.files.sort()).toEqual([".skelpro.json", "AGENTS.md", "CLAUDE.md", "README.md", "src/index.ts"]);
+    expect(data.files.sort()).toEqual([
+      ".agents/skills/skelpro/SKILL.md", ".agents/skills/skelpro/references/reference.md", ".claude/skills/skelpro/SKILL.md", ".claude/skills/skelpro/references/reference.md", ".skelpro.json", "AGENTS.md", "CLAUDE.md", "README.md", "src/index.ts",
+    ]);
     expect(data.agentsMd).toContain("Run npm test.");
     expect(data.nextStep).toMatch(/dryRun: false/);
     expect(exists("billing")).toBe(false);

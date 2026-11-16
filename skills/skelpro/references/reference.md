@@ -1,0 +1,42 @@
+# SkelPro reference for agents
+
+Open this only when SKILL.md isn't enough.
+
+## Output
+
+With `--json`, every command prints one JSON object on stdout; progress goes to stderr.
+
+```json
+{ "ok": true, "command": "create", "result": { "...": "..." }, "nextSteps": ["..."], "warnings": [] }
+{ "ok": false, "command": "create", "error": { "code": "missing_variable", "message": "...", "fix": "..." } }
+```
+
+Exit codes: `0` success, `1` a problem with the input (fix it using `error.fix`), `2` SkelPro itself failed.
+
+## Commands
+
+| Command | Use |
+|---|---|
+| `skelpro list [--query text] --json` | Templates available here: name, description, variables |
+| `skelpro info <template> --json` | One template's variables, files, layout and rules |
+| `skelpro create <name> <template> [--var k=v]... [--vars file.json] [--dry-run] [--yes] [--force] --json` | Create a project in `./<name>`. `--dry-run` returns the file plan; without `--force`, existing files are never overwritten |
+| `skelpro check [path] --json` | Compare a project with its `.skelpro.json` layout and rules |
+| `skelpro save <name> <projectPath> [--var k=v]... [--dry-run] --json` | Turn a project into a template |
+| `skelpro init-agents [path] --json` | Add AGENTS.md and .skelpro.json to an existing project |
+
+`<template>` is a name from `skelpro list`, a path to a template JSON file, or a URL the user gave you.
+
+## Variables
+
+`skelpro info` lists each variable's `type` (`string`, `number`, `boolean`, `enum`), `default`, `pattern` and `options`. A variable without a default is required. `projectName` defaults to `<name>`. Pass values with `--var name=value` (repeatable).
+
+## Common error codes
+
+| Code | What to do |
+|---|---|
+| `missing_variable` | Pass the listed variables with `--var` |
+| `invalid_variable` | Use a value of the right type, matching its pattern or options |
+| `unknown_variable` | Use only variables `skelpro info` lists |
+| `template_not_found` | Use a name from `skelpro list` |
+| `conflicts` | Files already exist: stop and ask the user |
+| `outside_allowed_roots`, `unsafe_path` | The path isn't allowed; don't work around it |

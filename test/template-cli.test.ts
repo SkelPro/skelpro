@@ -137,7 +137,7 @@ describe("agent-ready output", { timeout: 90_000 }, () => {
     const r = await cli("create", "api", "./agent.json");
     expect(r.status, r.stderr).toBe(0);
     expect(read("api/AGENTS.md")).toBe(
-      "# api\n\nRun npm test.\n\n## Project layout\n\n- `tests/`: integration tests (required)\n\nCheck structure with `npx skelpro check`.\n",
+      "# api\n\nRun npm test.\n\n## Project layout\n\n- `tests/`: integration tests (required)\n\n## Creating new code\n\n- New projects, services and modules: use the `skelpro` skill, or run `npx -y skelpro list` to see templates. Do not hand-write boilerplate a template already provides.\n- Before finishing any task, run `npx -y skelpro check` and fix all errors.\n",
     );
     expect(read("api/CLAUDE.md")).toMatch(/AGENTS\.md/);
     expect(JSON.parse(read("api/.skelpro.json")).template).toEqual({ name: "agent-api", source: "../agent.json" });

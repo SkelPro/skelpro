@@ -21,8 +21,16 @@ import {
 
 export const MANIFEST_FILE = ".skelpro.json";
 export const AGENTS_FILE = "AGENTS.md";
-/** Ends the layout section, so agents verify their own work against it. */
-export const CHECK_HINT = "Check structure with `npx skelpro check`.";
+/**
+ * Ends every AGENTS.md SkelPro writes, so agents in this project reach for
+ * SkelPro instead of hand-writing boilerplate, and check their own work.
+ */
+export const CREATING_NEW_CODE = [
+  "## Creating new code",
+  "",
+  "- New projects, services and modules: use the `skelpro` skill, or run `npx -y skelpro list` to see templates. Do not hand-write boilerplate a template already provides.",
+  "- Before finishing any task, run `npx -y skelpro check` and fix all errors.",
+].join("\n");
 /** Put this line in a template's own AGENTS.md to choose where the layout goes. */
 export const LAYOUT_MARKER = "<!-- skelpro:layout -->";
 
@@ -72,7 +80,7 @@ export function layoutSection(layout: ResolvedLayout): string {
     const notes = [entry.naming ? `${entry.naming} names` : "", entry.required ? "required" : ""].filter(Boolean);
     return `- \`${p}/\`: ${lowerFirst(entry.purpose)}${notes.length ? ` (${notes.join(", ")})` : ""}`;
   });
-  return `## Project layout\n\n${lines.join("\n")}\n\n${CHECK_HINT}\n`;
+  return `## Project layout\n\n${lines.join("\n")}\n`;
 }
 
 /**
@@ -100,6 +108,8 @@ export function agentsMarkdown(options: {
   } else {
     doc = doc.replace(`\n${LAYOUT_MARKER}`, "").replace(LAYOUT_MARKER, "");
   }
+
+  if (!/^##\s+Creating new code\s*$/im.test(doc)) doc = `${trimEnd(doc)}\n\n${CREATING_NEW_CODE}`;
 
   return `${trimEnd(doc)}\n`;
 }

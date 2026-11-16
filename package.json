@@ -8,6 +8,7 @@
   "files": [
     "dist",
     "schema",
+    "skills",
     "README.md",
     "LICENSE"
   ],
@@ -35,7 +36,14 @@
     "template",
     "scaffold",
     "skeleton",
-    "structure"
+    "structure",
+    "mcp",
+    "mcp-server",
+    "agent-skill",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "agents-md"
   ],
   "license": "Apache-2.0",
   "repository": {

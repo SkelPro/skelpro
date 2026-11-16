@@ -47,8 +47,10 @@ describe("--json envelope", { timeout: 90_000 }, () => {
     const r = await cli("create", "billing", "svc", "--var", "owner=payments", "--dry-run", "--json");
     expect(r.status, r.stderr).toBe(0);
     const out = envelope(r.stdout);
-    expect(out).toMatchObject({ ok: true, command: "create", result: { dryRun: true, filesCreated: 5, conflicts: [] } });
-    expect(out.result.files.sort()).toEqual([".skelpro.json", "AGENTS.md", "README.md", "package.json", "src/index.ts"]);
+    expect(out).toMatchObject({ ok: true, command: "create", result: { dryRun: true, filesCreated: 9, conflicts: [] } });
+    expect(out.result.files.sort()).toEqual([
+      ".agents/skills/skelpro/SKILL.md", ".agents/skills/skelpro/references/reference.md", ".claude/skills/skelpro/SKILL.md", ".claude/skills/skelpro/references/reference.md", ".skelpro.json", "AGENTS.md", "README.md", "package.json", "src/index.ts",
+    ]);
     expect(out.result.template).toMatchObject({ name: "svc" });
     expect(out.result.variables).toEqual({ owner: "payments", port: 3000 });
     expect(exists("billing")).toBe(false);
@@ -58,7 +60,7 @@ describe("--json envelope", { timeout: 90_000 }, () => {
     const r = await cli("create", "billing", "svc", "--var", "owner=payments", "--yes", "--json");
     expect(r.status, r.stderr).toBe(0);
     const out = envelope(r.stdout);
-    expect(out.result).toMatchObject({ dryRun: false, filesCreated: 5, agentsMd: true, installed: false });
+    expect(out.result).toMatchObject({ dryRun: false, filesCreated: 9, agentsMd: true, installed: false });
     expect(out.result.files).toBeUndefined();
     expect(out.nextSteps).toEqual(["cd billing", "npm install", "Read AGENTS.md for this project's conventions"]);
     expect(fs.readFileSync(path.join(work, "billing", "README.md"), "utf8")).toContain("Owned by payments");

@@ -91,6 +91,7 @@ SkelPro displays available actions and guides users through common workflows.
 | `skelpro init-agents [path]` | Add `AGENTS.md`, pointer files and `.skelpro.json` to an existing project |
 | `skelpro check [path]` | Check a project's structure against its layout and rules |
 | `skelpro mcp` | Start the MCP server for coding agents |
+| `skelpro install-skill` | Install the Agent Skill so Claude Code and Codex know when to use SkelPro |
 | `skelpro agents spawn\|list\|cleanup` | Isolated Git worktrees for coding agents, one per task |
 | `skelpro cleanup <repoPath> <worktreePath>` | Remove a worktree made by `create --worktree` (deprecated) |
 | `skelpro --help` | Display available commands |
@@ -181,7 +182,16 @@ SkelPro displays available actions and guides users through common workflows.
 | Option | Description |
 |--------|-------------|
 | `--root <folder>` | Another folder the server may create projects in (repeatable) |
-| `--print-config` | Print the JSON most MCP clients need, then exit |
+| `--print-config [client]` | Print setup for `json` (default; Cursor, Claude Desktop...), `claude` or `codex`, then exit |
+
+### `install-skill`
+
+| Option | Description |
+|--------|-------------|
+| `-g, --global` | Install in `~/.claude/skills` and `~/.agents/skills`, for all your projects |
+| `--agent <agent>` | Only `claude` or `codex` |
+| `-f, --force` | Replace a copy you edited, or a `skelpro` skill SkelPro didn't install |
+| `--dry-run` | Show what would change without writing anything |
 
 ### Global
 
@@ -286,16 +296,28 @@ Generated `AGENTS.md` files tell coding agents to run it before they finish. See
 
 ## Use With AI Agents
 
-SkelPro includes an [MCP](https://modelcontextprotocol.io) server, so coding agents can use your team's templates instead of improvising boilerplate. Agents can list templates, see their variables and conventions, create projects (as a dry run first), check a project's structure, and save a project as a new template.
+Coding agents such as Claude Code and Codex can use SkelPro instead of improvising boilerplate: one command produces the team's exact project layout. Three pieces make that happen.
 
-Add it to your agent:
+**1. The Agent Skill tells agents when to use SkelPro.** Agents read a skill's description at the start of every session and load the rest when a task matches ("start a new API", "add a service"). Install it once per project, and commit it:
+
+```bash
+npx skelpro install-skill            # .claude/skills/skelpro (Claude Code) and .agents/skills/skelpro (Codex)
+npx skelpro install-skill --global   # your personal folders, for every project
+```
+
+Projects created from v2 templates, and `skelpro init-agents`, include the skill automatically (`--no-skill` to opt out). The skill ships inside the npm package, so it always matches the CLI version, and SkelPro never overwrites a copy you've edited.
+
+**2. AGENTS.md tells agents in every project.** Generated `AGENTS.md` files end with a short "Creating new code" section: use SkelPro for new projects and modules, and run `npx -y skelpro check` before finishing.
+
+**3. The CLI and MCP server do the work.** Agents run the CLI with `--json` (one JSON object out, with a `fix` on every error and `nextSteps` on success), or call SkelPro's [MCP](https://modelcontextprotocol.io) server for typed tools:
 
 ```bash
 claude mcp add skelpro -- npx -y skelpro mcp   # Claude Code
+codex mcp add skelpro -- npx -y skelpro mcp    # Codex
 npx skelpro mcp --print-config                 # the JSON for Cursor, Claude Desktop and others
 ```
 
-Templates come from `.skelpro/templates/` in the repository, `~/.skelpro/templates/`, and URLs you list in `~/.skelpro/config.json`. The server never fetches a URL an agent supplies, only writes inside the folder it was started in (plus any `--root`), never overwrites files unless asked, and caps template size.
+Templates come from `.skelpro/templates/` in the repository, `~/.skelpro/templates/`, and URLs you list in `~/.skelpro/config.json`. Neither the CLI's `list` nor the MCP server fetches a URL an agent supplies; the server only writes inside the folder it was started in (plus any `--root`), nothing is overwritten unless asked, and template size is capped.
 
 See [Using SkelPro with AI agents](docs/mcp.md) for setup in each client, the tools, and the safety rules.
 

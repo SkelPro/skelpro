@@ -11,7 +11,9 @@ import fs from "fs";
 import path from "path";
 import { planScaffold, writePlan, type PlannedEntry } from "../hooks/scaffoldJSON";
 import { addAgentFiles } from "../template/agents";
+import { projectSkillTree } from "../skill/install";
 import {
+  listPaths,
   parseTemplate,
   renderTemplate,
   resolveVariables,
@@ -38,6 +40,11 @@ export interface PrepareRequest {
   ask?: ResolveOptions["ask"];
   /** Add AGENTS.md, pointer files and .skelpro.json (v2 templates). Default true. */
   agentFiles?: boolean;
+  /**
+   * Add the SkelPro Agent Skill for Claude Code (.claude/skills/skelpro/) and
+   * Codex (.agents/skills/skelpro/) to v2 projects. Default true; needs agentFiles.
+   */
+  skill?: boolean;
 }
 
 export interface PreparedTree {
@@ -56,7 +63,7 @@ export async function prepareTree(request: PrepareRequest): Promise<PreparedTree
     ask: request.ask,
   });
   const rendered = renderTemplate(template, vars);
-  const tree =
+  let tree =
     request.agentFiles === false
       ? rendered
       : addAgentFiles(template, vars, rendered, {
@@ -64,6 +71,14 @@ export async function prepareTree(request: PrepareRequest): Promise<PreparedTree
           projectDir: request.targetDir,
           skelproVersion: VERSION,
         });
+
+  // Every v2 project recruits the next agent that works in it. A template's own copy wins.
+  if (template.version === 2 && request.agentFiles !== false && request.skill !== false) {
+    const skill = projectSkillTree();
+    const existing = new Set(listPaths(tree as never));
+    tree = { ...tree };
+    for (const [p, content] of Object.entries(skill)) if (!existing.has(p)) tree[p] = content;
+  }
 
   const declared: Variables = {};
   for (const name of Object.keys(template.variables)) declared[name] = vars[name];

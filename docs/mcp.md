@@ -1,10 +1,45 @@
-# Using SkelPro with AI agents (MCP server)
+# Using SkelPro with AI agents
 
-`skelpro mcp` runs SkelPro as an [MCP](https://modelcontextprotocol.io) server, so coding agents such as Claude, Cursor and GitHub Copilot can list your team's templates, create projects from them and check structure as tool calls. One tool call produces the team's exact project layout, instead of an agent improvising dozens of boilerplate files.
+Coding agents such as Claude Code, Codex, Cursor and GitHub Copilot can use SkelPro instead of improvising boilerplate: one call produces the team's exact project layout. Agents use SkelPro when three things are true:
 
-## Setup
+1. **Something tells them when to use it:** the [Agent Skill](#the-agent-skill) and the "Creating new code" lines in each project's `AGENTS.md`.
+2. **They can reach it:** the CLI with `--json` (agents already run shell commands) or the [MCP server](#mcp-server-setup) for typed tool calls.
+3. **It beats writing the files by hand:** templates with variables, `nextSteps` in every result, and `skelpro check` to verify the work.
 
-Most MCP clients accept the same JSON. Print it with:
+## The Agent Skill
+
+The skill is a `SKILL.md` file in the open Agent Skills format, which Claude Code, Codex and other agents read. Agents load each skill's name and description at the start of a session, and the full instructions only when a task matches, so the description names the situations in the words people type: start, scaffold, bootstrap, set up or create a new project, service, package or module.
+
+```bash
+npx skelpro install-skill                 # this project (commit the result)
+npx skelpro install-skill --global        # your personal folders, for every project
+npx skelpro install-skill --agent codex   # one agent only
+```
+
+| Agent | Project | Personal |
+|---|---|---|
+| Claude Code | `.claude/skills/skelpro/SKILL.md` | `~/.claude/skills/skelpro/SKILL.md` |
+| Codex | `.agents/skills/skelpro/SKILL.md` | `~/.agents/skills/skelpro/SKILL.md` |
+
+Project installs go to the repository root. Projects created from v2 templates and `skelpro init-agents` include the skill automatically (pass `--no-skill` to opt out).
+
+The skill ships inside the npm package, so its instructions always match the CLI version you run. Each installed copy carries a marker comment with a hash of its contents: `install-skill` updates a copy that's unchanged since SkelPro wrote it, and leaves alone a copy you've edited (or another skill named `skelpro`) unless you pass `--force`.
+
+The skill tells agents to: list templates (`skelpro list --json`), read one (`skelpro info <template> --json`), preview (`create ... --dry-run --json`), create with `--yes`, follow `nextSteps`, and run `skelpro check --json` before finishing. It also tells them never to overwrite files, to use only templates from `skelpro list`, and to read `error.fix` when a command fails.
+
+## MCP server setup
+
+`skelpro mcp` runs SkelPro as an [MCP](https://modelcontextprotocol.io) server, so agents get typed tools: validated inputs, dry runs and structured errors, with no output parsing.
+
+Print the setup for your client:
+
+```bash
+npx skelpro mcp --print-config          # JSON for Cursor, Claude Desktop and most others
+npx skelpro mcp --print-config claude   # the Claude Code command
+npx skelpro mcp --print-config codex    # the Codex command and config.toml entry
+```
+
+Most MCP clients accept the same JSON:
 
 ```bash
 npx skelpro mcp --print-config
@@ -27,6 +62,22 @@ claude mcp add skelpro -- npx -y skelpro mcp
 ```
 
 Or share it with the team by putting the JSON above in `.mcp.json` at the repository root.
+
+### Codex
+
+```bash
+codex mcp add skelpro -- npx -y skelpro mcp
+```
+
+Or add it to `~/.codex/config.toml` (or `.codex/config.toml` in a trusted project):
+
+```toml
+[mcp_servers.skelpro]
+command = "npx"
+args = ["-y", "skelpro", "mcp"]
+```
+
+Codex skills can declare MCP dependencies in an `agents/openai.yaml` file, but Codex documents that only for remote (HTTP) servers. SkelPro's server runs locally, so add it with the command above; the skill works without it, through the CLI.
 
 ### Claude Desktop
 
