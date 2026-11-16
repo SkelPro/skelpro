@@ -12,7 +12,7 @@ export async function askForVariables(
       case "boolean":
         return { type: "confirm", name, message };
       case "enum":
-        return { type: "list", name, message, choices: def.options };
+        return { type: "select", name, message, choices: def.options };
       case "number":
         return {
           type: "input",

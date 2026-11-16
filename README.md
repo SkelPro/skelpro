@@ -63,7 +63,7 @@ Install SkelPro globally using npm:
 npm install -g skelpro
 ```
 
-> **Prerequisite:** Node.js version 20 or higher is required.
+> **Prerequisite:** Node.js 20.19+, 22.12+ or 23+ is required.
 
 ---
 
