@@ -135,8 +135,8 @@ SkelPro displays available actions and guides users through common workflows.
 
 | Option | Description |
 |--------|-------------|
-| `--pointer <file>` | Pointer file linking to `AGENTS.md` (repeatable; default `CLAUDE.md`) |
-| `--no-pointers` | Don't add any pointer files |
+| `--pointer <file>` | Another pointer file linking to `AGENTS.md`, besides `CLAUDE.md` (repeatable) |
+| `--no-pointers` | Don't add any pointer files, not even `CLAUDE.md` |
 | `--dry-run` | Show what would change without writing anything |
 | `-f, --force` | Regenerate an existing `.skelpro.json` |
 
@@ -272,12 +272,12 @@ Templates without variables keep working exactly as before. See the [template re
 A v2 template can describe what each folder is for (`layout`), structure rules (`rules`) and instructions for coding agents (`agents`). Every project created from it then starts with:
 
 - **`AGENTS.md`**: the template's instructions plus a generated "Project layout" section that coding agents read.
-- **Pointer files** such as `CLAUDE.md`: one line linking to `AGENTS.md`, for tools that read their own file.
+- **`CLAUDE.md`**: imports `AGENTS.md` (`@AGENTS.md`), so Claude Code, which doesn't read `AGENTS.md` itself, gets the same conventions. Templates can add more pointer files, such as `GEMINI.md`.
 - **`.skelpro.json`**: a manifest of the template, the variable values used, and the layout and rules.
 
 See [Agent-ready templates](docs/templates.md#agent-ready-templates) for the format.
 
-For a project that wasn't made with SkelPro, run `skelpro init-agents` in its folder. It adds the same three files, with a starting layout guessed from the folders that exist and a TODO for each one to fill in. It never overwrites an existing `AGENTS.md` or pointer file; use `--dry-run` to preview. See [Existing projects](docs/templates.md#existing-projects-skelpro-init-agents).
+For a project that wasn't made with SkelPro, run `skelpro init-agents` in its folder. It adds the same three files, with a starting layout guessed from the folders that exist and a TODO for each one to fill in. It never overwrites an existing `AGENTS.md` or pointer file (an existing `CLAUDE.md` only gets an `@AGENTS.md` line added); use `--dry-run` to preview. See [Existing projects](docs/templates.md#existing-projects-skelpro-init-agents).
 
 ### Checking Structure
 

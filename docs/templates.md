@@ -184,14 +184,17 @@ Coding agents work better when a project tells them its conventions. A v2 templa
 ```
 my-api/
 ├── AGENTS.md        # instructions + a generated "Project layout" section
-├── CLAUDE.md        # one line pointing to AGENTS.md (optional)
+├── CLAUDE.md        # imports AGENTS.md (@AGENTS.md) so Claude Code reads it
 ├── .skelpro.json    # manifest: template, variables, layout and rules
 ├── .claude/skills/skelpro/   # the SkelPro Agent Skill, for Claude Code
 ├── .agents/skills/skelpro/   # the same skill, for Codex
 └── ...project files
 ```
 
-[AGENTS.md](https://agents.md) is a plain-markdown convention that many coding agents read. Some tools read their own file instead (such as `CLAUDE.md`), so a template can list **pointer files**: one-line files that link to `AGENTS.md` rather than repeating it.
+[AGENTS.md](https://agents.md) is a plain-markdown convention that many coding agents read. Some tools read their own file instead, so SkelPro adds **pointer files** that lead to `AGENTS.md` rather than repeating it:
+
+- **`CLAUDE.md`** is always added, because Claude Code reads `CLAUDE.md` and not `AGENTS.md`. It contains an `@AGENTS.md` line, which Claude Code's import syntax turns into the full contents of `AGENTS.md` in every session.
+- A template can list more in `pointerFiles`, such as `GEMINI.md`. Each gets one line linking to `AGENTS.md`.
 
 ### Example
 
@@ -274,7 +277,7 @@ Every rule needs a kebab-case `id`. `severity` is `error`, `warn` or `info`; it 
 | Field | Meaning |
 |---|---|
 | `instructions` | Conventions for agents, written near the top of `AGENTS.md`. May use `{{placeholders}}`. |
-| `pointerFiles` | Files to create that point to `AGENTS.md`, such as `["CLAUDE.md"]`. Each contains one line with a link that works from its folder. |
+| `pointerFiles` | More files that point to `AGENTS.md`, such as `["GEMINI.md"]`. Each contains one line with a link that works from its folder. `CLAUDE.md` is always added, so listing it is optional. |
 
 ### Writing your own `AGENTS.md`
 
@@ -284,7 +287,7 @@ A template can include an `AGENTS.md` in `files`. SkelPro keeps its content, add
 <!-- skelpro:layout -->
 ```
 
-If the template also contains a file listed in `pointerFiles`, the template's own file is kept.
+If the template also contains a pointer file itself (including `CLAUDE.md`), the template's own file is kept. Add `@AGENTS.md` to your own `CLAUDE.md` so Claude Code still reads the conventions.
 
 ### The `.skelpro.json` manifest
 
@@ -307,7 +310,7 @@ Most work happens in projects that weren't made with SkelPro. `init-agents` adds
 skelpro init-agents                      # in the project folder; adds AGENTS.md, CLAUDE.md, .skelpro.json
 skelpro init-agents ./shop-api --dry-run # show what would change, write nothing
 skelpro init-agents --pointer GEMINI.md --pointer .cursor/rules/agents.mdc
-skelpro init-agents --no-pointers        # no CLAUDE.md pointer
+skelpro init-agents --no-pointers        # no CLAUDE.md or other pointer files
 skelpro init-agents --no-skill           # don't install the Agent Skill
 ```
 
@@ -335,7 +338,8 @@ It never overwrites your work:
 | Already there | What happens |
 |---|---|
 | `AGENTS.md` | Kept. The layout section is appended (or put at a `<!-- skelpro:layout -->` marker), unless it already has a `## Project layout` section, in which case it's left alone. |
-| A pointer file | Left alone. |
+| `CLAUDE.md` | Kept. An `@AGENTS.md` line is added at the end if it doesn't import `AGENTS.md` already, so Claude Code reads the conventions. |
+| Any other pointer file | Left alone. |
 | `.skelpro.json` | The command stops: the project is already set up. `--force` regenerates the manifest only. |
 
 The purposes live in both `AGENTS.md` and `.skelpro.json`; fill in both before committing.

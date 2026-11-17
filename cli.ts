@@ -282,8 +282,8 @@ program
 program
   .command("init-agents [projectPath]")
   .description("Add AGENTS.md, pointer files and .skelpro.json to an existing project")
-  .option("--pointer <file>", "Pointer file to add, linking to AGENTS.md (repeatable; default CLAUDE.md)", collect, [])
-  .option("--no-pointers", "Don't add any pointer files")
+  .option("--pointer <file>", "Another pointer file linking to AGENTS.md, besides CLAUDE.md (repeatable)", collect, [])
+  .option("--no-pointers", "Don't add any pointer files, not even CLAUDE.md")
   .option("--dry-run", "Show what would change without writing anything")
   .option("-f, --force", "Regenerate an existing .skelpro.json")
   .option("--no-skill", "Don't install the SkelPro Agent Skill for Claude Code and Codex")
@@ -291,7 +291,8 @@ program
   .addHelpText("after", examples("skelpro init-agents", "skelpro init-agents ./shop-api --dry-run", "skelpro init-agents --pointer GEMINI.md"))
   .action((projectPath, opt) =>
     runCommand("init-agents", Boolean(opt.json), () => {
-      const pointerFiles = opt.pointers ? (opt.pointer.length ? opt.pointer : ["CLAUDE.md"]) : [];
+      // CLAUDE.md always (it imports AGENTS.md for Claude Code), plus any --pointer files.
+      const pointerFiles = opt.pointers ? [...new Set(["CLAUDE.md", ...opt.pointer])] : [];
       const plan = planInitAgents(projectPath ?? ".", {
         pointerFiles,
         force: Boolean(opt.force),

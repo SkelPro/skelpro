@@ -114,11 +114,35 @@ export function agentsMarkdown(options: {
   return `${trimEnd(doc)}\n`;
 }
 
-/** One line pointing at AGENTS.md, with a link that works from the pointer's folder. */
-export function pointerContent(pointerPath: string): string {
+/** The pointer every project gets, so Claude Code (which reads CLAUDE.md, not AGENTS.md) sees the conventions. */
+export const CLAUDE_FILE = "CLAUDE.md";
+
+/** True for CLAUDE.md files, which can import AGENTS.md with an `@path` line. */
+export const isClaudeFile = (p: string) => path.posix.basename(p.replace(/\\/g, "/")) === CLAUDE_FILE;
+
+/** Relative path from the pointer's folder to AGENTS.md. */
+function agentsLink(pointerPath: string): string {
   const dir = path.posix.dirname(pointerPath.replace(/\\/g, "/"));
-  const link = path.posix.relative(dir, AGENTS_FILE) || AGENTS_FILE;
-  return `See [AGENTS.md](${link}) for this project's conventions and layout.\n`;
+  return path.posix.relative(dir, AGENTS_FILE) || AGENTS_FILE;
+}
+
+/** The `@AGENTS.md` line that makes Claude Code load AGENTS.md into every session. */
+export const claudeImport = (pointerPath: string) => `@${agentsLink(pointerPath)}`;
+
+/** True if a CLAUDE.md already imports AGENTS.md. */
+export const importsAgents = (content: string, pointerPath: string) =>
+  content.split(/\r?\n/).some((line) => line.trim() === claudeImport(pointerPath));
+
+/**
+ * A file pointing at AGENTS.md. CLAUDE.md imports it (`@AGENTS.md`), so
+ * Claude Code actually loads it; other files get a link that works from
+ * their folder.
+ */
+export function pointerContent(pointerPath: string): string {
+  if (isClaudeFile(pointerPath)) {
+    return `This project's conventions and layout are in AGENTS.md, imported here for Claude Code.\n\n${claudeImport(pointerPath)}\n`;
+  }
+  return `See [AGENTS.md](${agentsLink(pointerPath)}) for this project's conventions and layout.\n`;
 }
 
 /** Where a template came from, safe to commit: no local absolute paths, no URL credentials. */
@@ -177,8 +201,9 @@ export function addAgentFiles(
 
   if (markdown !== undefined) {
     out[AGENTS_FILE] = markdown;
-    for (const pointer of template.agents?.pointerFiles ?? []) {
-      const p = pointer.replace(/^\.\//, "").replace(/\\/g, "/");
+    // CLAUDE.md always: Claude Code doesn't read AGENTS.md on its own.
+    const listed = (template.agents?.pointerFiles ?? []).map((p) => p.replace(/^\.\//, "").replace(/\\/g, "/"));
+    for (const p of new Set([CLAUDE_FILE, ...listed])) {
       // A file the template wrote itself wins over the generated pointer.
       if (!hasPath(files, p)) out[p] = pointerContent(p);
     }

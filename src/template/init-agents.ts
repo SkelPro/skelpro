@@ -16,6 +16,9 @@ import {
   AGENTS_FILE,
   MANIFEST_FILE,
   agentsMarkdown,
+  claudeImport,
+  importsAgents,
+  isClaudeFile,
   pointerContent,
   type Manifest,
   type ResolvedLayout,
@@ -128,8 +131,16 @@ export function planInitAgents(dir: string, options: InitAgentsOptions): InitPla
     if (p === AGENTS_FILE) throw new Error("--pointer can't be AGENTS.md itself.");
     safeJoin(root, p); // belt and braces: must resolve inside the project
 
-    if (fs.existsSync(path.join(root, p))) {
-      changes.push({ path: p, action: "skip", reason: "already exists" });
+    const target = path.join(root, p);
+    if (fs.existsSync(target)) {
+      const existing = fs.readFileSync(target, "utf8");
+      if (isClaudeFile(p) && !importsAgents(existing, p)) {
+        // Claude Code only sees AGENTS.md through an import: add one, keep the rest.
+        const kept = existing.replace(/\s+$/, "");
+        changes.push({ path: p, action: "append", content: `${kept}${kept ? "\n\n" : ""}${claudeImport(p)}\n` });
+      } else {
+        changes.push({ path: p, action: "skip", reason: "already exists" });
+      }
     } else {
       changes.push({ path: p, action: "create", content: pointerContent(p) });
     }

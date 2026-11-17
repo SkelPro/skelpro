@@ -47,9 +47,14 @@ describe("the docs example", () => {
     expect(out["AGENTS.md"]).toContain("- `src/db/`: database client and queries only\n");
   });
 
-  it("writes the CLAUDE.md pointer", async () => {
+  it("writes the CLAUDE.md pointer, importing AGENTS.md so Claude Code loads it", async () => {
     const out = await build(docsExample().template);
-    expect(out["CLAUDE.md"]).toBe("See [AGENTS.md](AGENTS.md) for this project's conventions and layout.\n");
+    expect(out["CLAUDE.md"]).toBe("This project's conventions and layout are in AGENTS.md, imported here for Claude Code.\n\n@AGENTS.md\n");
+  });
+
+  it("adds CLAUDE.md even when the template lists no pointer files", async () => {
+    const out = await build({ skelpro: 2, files: {}, agents: { instructions: "x" } });
+    expect(out["CLAUDE.md"]).toContain("\n@AGENTS.md\n");
   });
 
   it("writes a manifest with resolved layout, rules and variables", async () => {
@@ -143,6 +148,7 @@ describe("generated files", () => {
 
   it("nested pointer files link back correctly", () => {
     expect(pointerContent(".cursor/rules/agents.mdc")).toContain("[AGENTS.md](../../AGENTS.md)");
+    expect(pointerContent("packages/web/CLAUDE.md")).toContain("\n@../../AGENTS.md\n");
   });
 
   it("a template's own pointer file wins over the generated one", async () => {
