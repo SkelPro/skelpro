@@ -261,8 +261,11 @@ export function runChecks(config: CheckConfig, project: ProjectPaths): Finding[]
       if (file.slice(0, file.lastIndexOf("/")) !== p) continue;
       const name = file.slice(p.length + 1);
       const [stem, ext] = splitName(name);
-      if (!stem || pattern.test(stem)) continue;
-      const fixed = `${CASE_HELPERS[NAMING_HELPER[entry.naming]](stem)}${ext}`;
+      // Leading and trailing underscores are a convention, not part of the
+      // name's style: Python's __init__.py and __main__.py, _private.ts...
+      const [, before, core, after] = /^(_*)(.*?)(_*)$/.exec(stem)!;
+      if (!core || pattern.test(core)) continue;
+      const fixed = `${before}${CASE_HELPERS[NAMING_HELPER[entry.naming]](core)}${after}${ext}`;
       findings.push({
         severity: "warn",
         path: file,

@@ -86,6 +86,13 @@ describe("naming", () => {
     ]);
   });
 
+  it("ignores leading and trailing underscores (Python's __init__.py, _private files)", () => {
+    const snake = cfg({ layout: { pkg: { purpose: "x", naming: "snake_case" } } });
+    expect(ids(snake, project("pkg/__init__.py", "pkg/__main__.py", "pkg/_private_helpers.py", "pkg/core.py"))).toEqual([]);
+    // A real problem keeps its underscores in the suggestion.
+    expect(runChecks(snake, project("pkg/_BadName.py"))[0].message).toBe("use snake_case: _bad_name.py");
+  });
+
   it("only checks files directly inside the folder", () => {
     expect(ids(config, project("src/routes/v1/UserRoutes.ts", "src/Other.ts"))).toEqual([]);
   });
