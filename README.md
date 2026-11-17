@@ -322,6 +322,17 @@ Templates come from `.skelpro/templates/` in the repository, `~/.skelpro/templat
 
 See [Using SkelPro with AI agents](docs/mcp.md) for setup in each client, the tools, and the safety rules.
 
+**Claude Code plugin.** The skill and the MCP server also come as one Claude Code plugin, generated from this repository into [integrations/claude-plugin](integrations/claude-plugin) (`npm run build:plugin`), to publish as `SkelPro/skelpro-plugin`:
+
+```bash
+claude plugin marketplace add SkelPro/skelpro-plugin
+claude plugin install skelpro@skelpro
+```
+
+**Official templates.** Tested, agent-ready starters (`node-api`, `cli-tool`, `python-package`, `feature-module`) live in [integrations/official-templates](integrations/official-templates), to publish as `SkelPro/templates`.
+
+**Measuring it.** [evals/agent-adoption](evals/agent-adoption) gives Claude Code and Codex real prompts that don't mention SkelPro and records whether they use it (`npm run eval:agents -- --agent claude`).
+
 ---
 
 ## Git Worktrees for AI Agents

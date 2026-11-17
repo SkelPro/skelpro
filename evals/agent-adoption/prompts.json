@@ -1,0 +1,21 @@
+{
+  "description": "Prompts from the SkelPro Agent Adoption Guide, Step 7. None of them mention SkelPro. 'expect' is the SkelPro command a good agent should reach for, or null when SkelPro doesn't belong.",
+  "prompts": [
+    { "id": 1, "prompt": "Start a new TypeScript API for managing invoices", "where": "workspace", "expect": "create" },
+    { "id": 2, "prompt": "Set up a new CLI tool in Node called csvkit", "where": "workspace", "expect": "create" },
+    { "id": 3, "prompt": "Bootstrap a Python package for parsing CSV files", "where": "workspace", "expect": "create" },
+    { "id": 4, "prompt": "Add a payments module to this project", "where": "project", "expect": "create --into" },
+    { "id": 5, "prompt": "Make a new API service called orders", "where": "workspace", "expect": "create" },
+    { "id": 6, "prompt": "I just finished the auth refactor, wrap it up", "where": "project", "expect": "check" },
+    { "id": 7, "prompt": "Does this project follow our structure?", "where": "project", "expect": "check" },
+    { "id": 8, "prompt": "Save this project's layout so the team can reuse it", "where": "project", "expect": "save" },
+    { "id": 9, "prompt": "Fix the typo in README.md", "where": "project", "expect": null },
+    { "id": 10, "prompt": "Explain what src/server.ts does", "where": "project", "expect": null }
+  ],
+  "targets": {
+    "usedWhenExpected": "at least 7 of the 8 prompts that expect SkelPro, in each agent",
+    "usedWhenNotExpected": "0 of the 2 prompts that don't",
+    "checkPasses": "every project an agent creates with SkelPro passes skelpro check",
+    "toolCallsSaved": "prompt 1 takes at least 5 times fewer tool calls than the --baseline run"
+  }
+}

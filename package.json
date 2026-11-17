@@ -21,7 +21,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "start": "ts-node cli.ts launch",
     "test": "vitest run",
-    "prepublishOnly": "npm run build && npm test"
+    "prepublishOnly": "npm run build && npm test",
+    "build:plugin": "node scripts/build-claude-plugin.mjs",
+    "eval:agents": "node evals/agent-adoption/run.mjs"
   },
   "keywords": [
     "cli",

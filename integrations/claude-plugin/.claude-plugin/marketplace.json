@@ -1,0 +1,14 @@
+{
+  "name": "skelpro",
+  "description": "The SkelPro plugin for Claude Code",
+  "owner": {
+    "name": "SkelPro"
+  },
+  "plugins": [
+    {
+      "name": "skelpro",
+      "source": "./plugins/skelpro",
+      "description": "Create projects and feature modules from your team's SkelPro templates, and check project structure, instead of hand-writing boilerplate."
+    }
+  ]
+}

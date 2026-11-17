@@ -1,0 +1,44 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
+  "skelpro": 2,
+  "name": "node-api",
+  "version": "1.0.0",
+  "description": "HTTP API in TypeScript on Node.js, with routes, services and tests",
+  "variables": {
+    "projectName": { "type": "string", "description": "npm package name", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "description": { "type": "string", "default": "An HTTP API" },
+    "port": { "type": "number", "default": 3000 }
+  },
+  "files": {
+    "package.json": "{\n  \"name\": \"{{projectName}}\",\n  \"version\": \"0.1.0\",\n  \"description\": \"{{description}}\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"build\": \"tsc\",\n    \"start\": \"node dist/server.js\",\n    \"test\": \"node --test dist/\"\n  },\n  \"devDependencies\": {\n    \"@types/node\": \"^22.0.0\",\n    \"typescript\": \"^5.6.0\"\n  }\n}\n",
+    "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"strict\": true,\n    \"outDir\": \"dist\",\n    \"rootDir\": \"src\"\n  },\n  \"include\": [\"src\"]\n}\n",
+    ".gitignore": "node_modules/\ndist/\n.env\n",
+    "README.md": "# {{projectName}}\n\n{{description}}\n\n```bash\nnpm install\nnpm run build\nnpm start   # http://localhost:{{port}}\nnpm test\n```\n",
+    "src": {
+      "server.ts": "import { createServer } from \"node:http\";\nimport { route } from \"./routes/index.js\";\n\nconst port = Number(process.env.PORT ?? {{port}});\n\ncreateServer(route).listen(port, () => {\n  console.log(`{{projectName}} listening on http://localhost:${port}`);\n});\n",
+      "routes": {
+        "index.ts": "import type { IncomingMessage, ServerResponse } from \"node:http\";\nimport { health } from \"../services/health.js\";\n\nexport function route(req: IncomingMessage, res: ServerResponse): void {\n  if (req.url === \"/health\") {\n    res.writeHead(200, { \"content-type\": \"application/json\" });\n    res.end(JSON.stringify(health()));\n    return;\n  }\n  res.writeHead(404).end();\n}\n"
+      },
+      "services": {
+        "health.ts": "export function health(): { status: \"ok\" } {\n  return { status: \"ok\" };\n}\n",
+        "health.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { health } from \"./health.js\";\n\ntest(\"health is ok\", () => {\n  assert.deepEqual(health(), { status: \"ok\" });\n});\n"
+      }
+    },
+    "tests": {
+      "README.md": "Integration tests that call the running API go here.\n"
+    }
+  },
+  "layout": {
+    "src/routes": { "purpose": "HTTP route handlers, one file per resource", "naming": "kebab-case" },
+    "src/services": { "purpose": "Business logic; no HTTP code", "naming": "kebab-case" },
+    "tests": { "purpose": "Integration tests", "required": true }
+  },
+  "rules": [
+    { "id": "service-tests", "match": "src/services/*.ts", "expect": "src/services/*.test.ts", "severity": "warn" },
+    { "id": "no-root-scripts", "forbid": "*.js", "except": ["*.config.js"], "severity": "error" }
+  ],
+  "agents": {
+    "instructions": "Use npm. Run `npm run build && npm test` before finishing. Keep HTTP handling in src/routes and logic in src/services.",
+    "pointerFiles": ["CLAUDE.md"]
+  }
+}

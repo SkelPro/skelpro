@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
+  "skelpro": 2,
+  "name": "feature-module",
+  "description": "A feature module: route, service and test",
+  "files": {
+    "{{kebab projectName}}": {
+      "{{kebab projectName}}.routes.ts": "import { {{camel projectName}}Service } from \"./{{kebab projectName}}.service\";\n",
+      "{{kebab projectName}}.service.ts": "export const {{camel projectName}}Service = {};\n",
+      "{{kebab projectName}}.test.ts": "import { {{camel projectName}}Service } from \"./{{kebab projectName}}.service\";\n"
+    }
+  },
+  "version": "1.0.0"
+}

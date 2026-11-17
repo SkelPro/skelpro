@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "skelpro": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "skelpro",
+        "mcp"
+      ]
+    }
+  }
+}
