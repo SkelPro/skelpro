@@ -340,6 +340,42 @@ It never overwrites your work:
 
 The purposes live in both `AGENTS.md` and `.skelpro.json`; fill in both before committing.
 
+## Adding a module to an existing project
+
+Most work happens inside projects that already exist: "add a payments module", "add an orders service". A **feature-module template** holds just the files one module needs, and `--into` adds them to a folder in the current project:
+
+```bash
+skelpro create payments feature-module --into ./src/modules --dry-run   # preview
+skelpro create payments feature-module --into ./src/modules             # add the files
+```
+
+`<name>` (here `payments`) becomes `projectName`, so the template can use `{{kebab projectName}}`, `{{pascal projectName}}` and so on. With `--into`:
+
+- the folder must already exist;
+- existing files are never replaced unless you pass `--force`; a dry run lists any conflicts;
+- no `AGENTS.md`, `.skelpro.json` or Agent Skill is added, since the project has its own;
+- the output lists every file added;
+- `--worktree` and `--install` don't apply.
+
+A feature-module template is an ordinary v2 template. This one adds a route, a service and a test:
+
+```json
+{
+  "skelpro": 2,
+  "name": "feature-module",
+  "description": "A feature module: route, service and test",
+  "files": {
+    "{{kebab projectName}}": {
+      "{{kebab projectName}}.routes.ts": "import { {{camel projectName}}Service } from \"./{{kebab projectName}}.service\";\n",
+      "{{kebab projectName}}.service.ts": "export const {{camel projectName}}Service = {};\n",
+      "{{kebab projectName}}.test.ts": "import { {{camel projectName}}Service } from \"./{{kebab projectName}}.service\";\n"
+    }
+  }
+}
+```
+
+`skelpro create payments feature-module --into ./src/modules` then adds `src/modules/payments/payments.routes.ts`, `payments.service.ts` and `payments.test.ts`. In the MCP server, the same thing is `scaffold_project` with `addToExisting: true`.
+
 ## Checking a project: `skelpro check`
 
 `skelpro check` compares a project's structure with its layout and rules and reports drift. It looks at paths and names only, never file contents, and walks the project with the same ignore rules as `save`, so `node_modules`, build output and anything in `.gitignore` are skipped.

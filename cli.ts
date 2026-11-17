@@ -200,6 +200,7 @@ program
   .option("-i, --install", "Install dependencies after creating the project")
   .option("-w, --worktree", "Create as a new repository with a worktree (deprecated; use skelpro agents spawn)")
   .option("-b, --branch <branchName>", "Git branch name for --worktree")
+  .option("--into <dir>", "Add the template's files to this existing folder (a feature module); <projectName> becomes projectName")
   .option("--no-skill", "Don't add the SkelPro Agent Skill (.claude/skills, .agents/skills) to the project")
   .option("--json", JSON_HELP)
   .addHelpText(
@@ -208,6 +209,7 @@ program
       "skelpro create invoices-api node-api --var port=8080",
       "skelpro create invoices-api node-api --var port=8080 --dry-run --json",
       "skelpro create my-app ./templates/react-app.json --yes --install",
+      "skelpro create payments feature-module --into ./src/modules --var featureName=payments --yes",
     ) + "\nMissing variables are prompted for at a terminal; with --yes or --json they are an error that lists what's needed.\n",
   )
   .action((projectName, template, opt) =>
@@ -225,6 +227,7 @@ program
         worktree: Boolean(opt.worktree),
         branch: opt.branch,
         skill: opt.skill,
+        into: opt.into,
       });
       return { ...outcome, text: () => printCreate(outcome) };
     }),

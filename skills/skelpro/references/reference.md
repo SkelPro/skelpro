@@ -20,6 +20,7 @@ Exit codes: `0` success, `1` a problem with the input (fix it using `error.fix`)
 | `skelpro list [--query text] --json` | Templates available here: name, description, variables |
 | `skelpro info <template> --json` | One template's variables, files, layout and rules |
 | `skelpro create <name> <template> [--var k=v]... [--vars file.json] [--dry-run] [--yes] [--force] --json` | Create a project in `./<name>`. `--dry-run` returns the file plan; without `--force`, existing files are never overwritten |
+| `skelpro create <name> <template> --into <folder> [--var k=v]... [--dry-run] [--yes] --json` | Add a template's files (a feature module) to an existing folder. `<name>` becomes `projectName`; no AGENTS.md, .skelpro.json or skill is added |
 | `skelpro check [path] --json` | Compare a project with its `.skelpro.json` layout and rules |
 | `skelpro save <name> <projectPath> [--var k=v]... [--dry-run] --json` | Turn a project into a template |
 | `skelpro init-agents [path] --json` | Add AGENTS.md and .skelpro.json to an existing project |

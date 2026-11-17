@@ -13,6 +13,7 @@ import { loadTemplate } from "./core/catalog";
 import { conflictsError, planTree, prepareTree, writePlan } from "./core/scaffold";
 import { saveTemplate, type SaveResult } from "./core/save";
 import { limitsFrom, loadConfig } from "./core/templates";
+import { SkelproError } from "./core/errors";
 import installDeps, { planInstall } from "./hooks/installDeps";
 import { createGitWorktree } from "./hooks/createWorktree";
 import { printNextSteps } from "./cli/output";
@@ -72,15 +73,23 @@ export interface CreateOptions {
   branch?: string;
   /** Add the SkelPro Agent Skill to v2 projects (default true). */
   skill?: boolean;
+  /**
+   * Add the template's files to this existing folder (a feature module)
+   * instead of creating a new project folder. `name` becomes projectName.
+   */
+  into?: string;
 }
 
 export interface CreateResult {
+  /** The folder the files went into: the new project, or the --into folder. */
   projectDir: string;
+  /** "project": a new project folder; "into": files added to an existing folder. */
+  mode: "project" | "into";
   template: { name?: string; source: string };
   dryRun: boolean;
   /** Files created (or, in a dry run, that would be created). */
   filesCreated: number;
-  /** The file list, in a dry run only (keeps normal output small). */
+  /** The file list, in a dry run or with --into (keeps normal output small). */
   files?: string[];
   /** Files that already exist (a dry run lists them; a real run refuses without --force). */
   conflicts: string[];
@@ -107,7 +116,17 @@ export async function createProject(options: CreateOptions): Promise<CreateOutco
     throw new Error("This is a v1 template and has no variables; --var and --vars only work with v2 templates.");
   }
 
-  const worktree = Boolean(options.worktree || template.worktree);
+  const into = options.into !== undefined;
+  if (into) {
+    if (options.worktree) throw new Error("--into adds files to an existing folder; it can't be combined with --worktree.");
+    if (options.install) throw new Error("--into adds files to an existing project; run its install command yourself instead of --install.");
+    const dir = path.resolve(options.into!);
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+      throw new SkelproError("not_found", `--into folder ${dir} doesn't exist.`, "Pass an existing folder in the project, such as ./src/modules.");
+    }
+  }
+
+  const worktree = !into && Boolean(options.worktree || template.worktree);
   if (worktree && !options.branch) {
     throw new Error("--branch is required when using --worktree");
   }
@@ -118,20 +137,24 @@ export async function createProject(options: CreateOptions): Promise<CreateOutco
     );
   }
 
-  const targetDir = path.resolve(options.name);
+  const targetDir = path.resolve(into ? options.into! : options.name);
   const prepared = await prepareTree({
     json: loaded.json,
     source: loaded.source,
     targetDir,
+    projectName: into ? options.name : undefined,
     variables: provided,
     ask: options.interactive && canPrompt(options.yes) ? askForVariables : undefined,
     skill: options.skill,
+    // An existing project already has its own AGENTS.md, manifest and skill.
+    agentFiles: !into,
   });
   const planned = planTree(targetDir, prepared.tree, limitsFrom(loadConfig()));
   const agentsMd = planned.files.includes("AGENTS.md");
 
   const base: CreateResult = {
     projectDir: targetDir,
+    mode: into ? "into" : "project",
     template: { ...(loaded.name ? { name: loaded.name } : {}), source: loaded.source },
     dryRun: Boolean(options.dryRun),
     filesCreated: planned.files.length,
@@ -145,14 +168,32 @@ export async function createProject(options: CreateOptions): Promise<CreateOutco
     return {
       result: { ...base, files: planned.files },
       nextSteps: planned.conflicts.length
-        ? ["Some files already exist: choose another name, or rerun with --force to replace them."]
+        ? [into ? "Some files already exist: choose another name or folder, or rerun with --force to replace them." : "Some files already exist: choose another name, or rerun with --force to replace them."]
         : ["Run the same command without --dry-run to create these files."],
       warnings,
     };
   }
 
   if (planned.conflicts.length && !options.force) {
-    throw conflictsError(targetDir, planned.conflicts, "Choose another project name, or pass --force to replace these files.");
+    throw conflictsError(
+      targetDir,
+      planned.conflicts,
+      into
+        ? "Choose another name or folder, or pass --force to replace these files."
+        : "Choose another project name, or pass --force to replace these files.",
+    );
+  }
+
+  if (into) {
+    writePlan(targetDir, planned.plan);
+    return {
+      result: { ...base, files: planned.files },
+      nextSteps: [
+        `Review the ${planned.files.length} file(s) added to ${rel(targetDir)}`,
+        "If the project has a .skelpro.json, run npx -y skelpro check",
+      ],
+      warnings,
+    };
   }
 
   let worktreeInfo: CreateResult["worktree"];
@@ -186,6 +227,9 @@ export function printCreate(outcome: CreateOutcome): void {
   if (r.dryRun) {
     console.log(`Dry run: ${r.filesCreated} file(s) would be created in ${rel(r.projectDir)}, nothing written.`);
     for (const file of r.files ?? []) console.log(`  ${r.conflicts.includes(file) ? "replace" : "create "} ${file}`);
+  } else if (r.mode === "into") {
+    console.log(toneLevel.success(`Added ${r.filesCreated} file(s) to ${rel(r.projectDir)}:`, "done"));
+    for (const file of r.files ?? []) console.log(`  ${file}`);
   } else {
     console.log(toneLevel.success(`Created ${rel(r.projectDir)}: ${r.filesCreated} file(s).`, "done"));
     if (r.worktree) console.log(`Worktree on branch ${r.worktree.branch} at ${rel(r.worktree.path)}`);

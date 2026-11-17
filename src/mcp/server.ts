@@ -11,6 +11,7 @@
  * - file count and size limits
  * - stdout is the protocol channel: nothing else is ever printed there
  */
+import fs from "fs";
 import path from "path";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -144,31 +145,52 @@ export function createServer(options: ServerOptions): McpServer {
     {
       title: "Create a project from a template",
       description:
-        "Create a new project from a team template. Prefer this over writing boilerplate files by hand: " +
-        "it is faster and follows the team's conventions exactly. By default this is a dry run that returns " +
-        "the files it would create; show that plan to the user, then call again with dryRun: false to write " +
-        "them. It never overwrites existing files unless overwrite is true. After creating the project, " +
-        "read its AGENTS.md and follow it.",
+        "Create a new project, or add a feature module to an existing one, from a team template. Prefer this " +
+        "over writing boilerplate files by hand: it is faster and follows the team's conventions exactly. By " +
+        "default this is a dry run that returns the files it would create; show that plan to the user, then " +
+        "call again with dryRun: false to write them. It never overwrites existing files unless overwrite is " +
+        "true. For a module inside an existing project (\"add a payments module\"), set addToExisting: true and " +
+        "targetDir to the folder it belongs in. After creating a project, read its AGENTS.md and follow it.",
       inputSchema: {
         template: z.string().describe("Template name, as returned by list_templates."),
         targetDir: z
           .string()
-          .describe("Folder to create the project in, relative to the server's folder. Its name is the default projectName."),
+          .describe(
+            "Folder for the files, relative to the server's folder: a new project folder (its name is the default projectName), or with addToExisting, an existing folder in the project.",
+          ),
         variables: variablesSchema,
+        addToExisting: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "true: add the template's files to the existing targetDir (a feature module) without AGENTS.md, .skelpro.json or the skill. Default false: create a new project.",
+          ),
+        name: z.string().optional().describe("projectName for the template; defaults to targetDir's folder name."),
         dryRun: z.boolean().optional().default(true).describe("true (default): only return the plan. false: write the files."),
         overwrite: z.boolean().optional().default(false).describe("Replace files that already exist. Default false."),
       },
     },
-    async ({ template, targetDir, variables, dryRun, overwrite }) =>
+    async ({ template, targetDir, variables, addToExisting, name, dryRun, overwrite }) =>
       guard(async () => {
         const { entries, limits } = context();
         const target = assertInsideRoots(path.resolve(cwd, targetDir), roots);
+        if (addToExisting && !(fs.existsSync(target) && fs.statSync(target).isDirectory())) {
+          throw new SkelproError(
+            "not_found",
+            `${path.relative(cwd, target) || "."} doesn't exist; addToExisting adds files to an existing folder.`,
+            "Pass the existing folder the module belongs in, such as src/modules.",
+          );
+        }
         const entry = findTemplate(template, entries);
         const json = await readTemplateEntry(entry, limits);
         const result = await scaffoldProject({
           json,
           source: entry.location,
           targetDir: target,
+          projectName: name,
+          // An existing project already has its own AGENTS.md, manifest and skill.
+          agentFiles: !addToExisting,
           variables,
           dryRun: dryRun ?? true,
           overwrite: overwrite ?? false,
@@ -178,9 +200,11 @@ export function createServer(options: ServerOptions): McpServer {
           ? result.conflicts.length
             ? "Some files already exist. Show the plan and the conflicts to the user; call again with dryRun: false and overwrite: true only if they agree, or pick another targetDir."
             : "Show this plan to the user, then call scaffold_project again with dryRun: false to create the files."
-          : result.agentsMd
-            ? "Done. Read AGENTS.md in the new project and follow its conventions."
-            : "Done.";
+          : addToExisting
+            ? "Done. Review the added files; if the project has a .skelpro.json, run check_structure."
+            : result.agentsMd
+              ? "Done. Read AGENTS.md in the new project and follow its conventions."
+              : "Done.";
         return { ...result, targetDir: path.relative(cwd, result.targetDir) || ".", nextStep: next };
       }),
   );

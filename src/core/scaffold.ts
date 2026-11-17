@@ -164,6 +164,10 @@ export interface ScaffoldRequest {
   json: unknown;
   source: string;
   targetDir: string;
+  /** Default projectName; targetDir's folder name if not given. */
+  projectName?: string;
+  /** false: no AGENTS.md, .skelpro.json or skill (adding a module to an existing project). */
+  agentFiles?: boolean;
   variables?: Record<string, unknown>;
   dryRun: boolean;
   overwrite: boolean;

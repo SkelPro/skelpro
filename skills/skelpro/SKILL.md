@@ -17,6 +17,14 @@ SkelPro creates projects from templates in one command, exactly matching the tea
 6. Create: the same command without `--dry-run`, plus `--yes`.
 7. Follow the `nextSteps` in the output, and read the new project's `AGENTS.md`.
 
+## Add a module to an existing project
+
+For "add a payments module" and similar, look for a module or feature template in `skelpro list`, then add its files to the folder they belong in:
+
+`npx -y skelpro create <name> <template> --into <folder> --var key=value --dry-run --json`
+
+Then run it again without `--dry-run`, plus `--yes`. `--into` never creates AGENTS.md or .skelpro.json, and lists every file it adds.
+
 ## Before finishing work
 
 If the project has a `.skelpro.json`, run `npx -y skelpro check --json` and fix every error. Mention any warnings to the user.

@@ -109,6 +109,7 @@ SkelPro displays available actions and guides users through common workflows.
 | `-y, --yes` | Use defaults and never prompt; missing variables are an error |
 | `--dry-run` | Show the files that would be created, without writing anything |
 | `-f, --force` | Replace files that already exist (otherwise `create` refuses and lists them) |
+| `--into <dir>` | Add the template's files to an existing folder (a feature module); see [Adding a module](docs/templates.md#adding-a-module-to-an-existing-project) |
 | `-i, --install` | Install dependencies after scaffolding |
 | `-w, --worktree` | Create as a new repository with a worktree (deprecated; use `skelpro agents spawn`) |
 | `-b, --branch <name>` | Specify the Git branch name for a worktree |
