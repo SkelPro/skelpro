@@ -217,7 +217,8 @@ export function createServer(options: ServerOptions): McpServer {
       description:
         "Check a project's folders and file names against its layout and rules (from its .skelpro.json, " +
         "or a named template): missing required folders, forbidden files, naming problems, missing companion " +
-        "files such as tests, and folders that aren't in the layout. Run this on your own work before saying " +
+        "files such as tests, imports that cross a layer boundary (each with its line and how to fix it), and " +
+        "folders that aren't in the layout. Run this on your own work before saying " +
         "you're done, and fix any errors it reports.",
       inputSchema: {
         projectDir: z.string().optional().default(".").describe("Project folder, relative to the server's folder."),

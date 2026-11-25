@@ -187,7 +187,7 @@ describe("validation", () => {
     [{ rules: {} }, /"rules" must be a list/],
     [{ rules: [{ id: "Bad_Id", forbid: "*.js" }] }, /kebab-case/],
     [{ rules: [{ id: "a", forbid: "*.js" }, { id: "a", forbid: "*.ts" }] }, /Two rules have the id "a"/],
-    [{ rules: [{ id: "a", match: "*.ts" }] }, /either "match" and "expect"/],
+    [{ rules: [{ id: "a", match: "*.ts" }] }, /"forbid", or "from" and "mustNotImport"/],
     [{ rules: [{ id: "a", forbid: "*.js", match: "x" }] }, /a forbid rule has/],
     [{ rules: [{ id: "a", forbid: "*.js", severity: "fatal" }] }, /error, warn or info/],
     [{ agents: { instructions: 1 } }, /must be a string/],

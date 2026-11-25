@@ -155,7 +155,12 @@ function printInfo(info: TemplateInfo, label: string): void {
   if (info.rules.length) {
     console.log(`\nRules (${info.rules.length})`);
     for (const rule of info.rules) {
-      const what = "forbid" in rule ? `forbid ${rule.forbid}` : `${rule.match} expects ${rule.expect}`;
+      const what =
+        "forbid" in rule
+          ? `forbid ${rule.forbid}`
+          : "mustNotImport" in rule
+            ? `${rule.from} must not import ${rule.mustNotImport}`
+            : `${rule.match} expects ${rule.expect}`;
       console.log(`  ${rule.id}  ${what}  [${rule.severity}]`);
     }
   }

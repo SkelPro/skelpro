@@ -301,7 +301,7 @@ For a project that wasn't made with SkelPro, run `skelpro init-agents` in its fo
 
 ### Checking Structure
 
-`skelpro check` compares a project with the layout and rules in its `.skelpro.json` and reports drift: missing required folders, forbidden files, naming problems, missing companion files such as tests, and folders that aren't in the layout.
+`skelpro check` compares a project with the layout and rules in its `.skelpro.json` and reports drift: missing required folders, forbidden files, naming problems, missing companion files such as tests, imports that cross a boundary (such as a route importing the database layer), and folders that aren't in the layout.
 
 ```bash
 skelpro check                  # exit code 0 = clean, 1 = errors, 2 = SkelPro couldn't run

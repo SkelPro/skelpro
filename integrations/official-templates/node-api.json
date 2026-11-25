@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
   "skelpro": 2,
   "name": "node-api",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "HTTP API in TypeScript on Node.js, with routes, services and tests",
   "variables": {
     "projectName": { "type": "string", "description": "npm package name", "pattern": "^[a-z0-9][a-z0-9-]*$" },
@@ -35,7 +35,13 @@
   },
   "rules": [
     { "id": "service-tests", "match": "src/services/*.ts", "expect": "src/services/*.test.ts", "severity": "warn" },
-    { "id": "no-root-scripts", "forbid": "*.js", "except": ["*.config.js"], "severity": "error" }
+    { "id": "no-root-scripts", "forbid": "*.js", "except": ["*.config.js"], "severity": "error" },
+    {
+      "id": "services-no-http",
+      "from": "src/services/**",
+      "mustNotImport": "src/routes/**",
+      "fix": "services hold business logic only; keep HTTP handling in src/routes/ and call the service from there"
+    }
   ],
   "agents": {
     "instructions": "Use npm. Run `npm run build && npm test` before finishing. Keep HTTP handling in src/routes and logic in src/services.",

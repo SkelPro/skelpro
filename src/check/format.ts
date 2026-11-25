@@ -60,7 +60,7 @@ export function formatGithub(report: CheckReport, fallbackName: string): string 
     const file = escapeProperty(f.path.replace(/\/$/, ""));
     const t = escapeProperty(`skelpro check (${f.rule})`);
     const message = escapeData(f.suggestion ? `${f.message}. Suggested: ${f.suggestion}` : f.message);
-    return `::${LEVEL[f.severity]} file=${file},title=${t}::${message}`;
+    return `::${LEVEL[f.severity]} file=${file},${f.line ? `line=${f.line},` : ""}title=${t}::${message}`;
   });
   lines.push(`skelpro check: ${title(report, fallbackName)} -- ${summary(report)}`);
   return `${lines.join("\n")}\n`;

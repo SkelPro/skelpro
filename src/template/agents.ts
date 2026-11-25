@@ -78,9 +78,17 @@ export function resolveLayout(template: ParsedTemplate, vars: Variables): Resolv
 export function resolveRules(template: ParsedTemplate, vars: Variables): Rule[] {
   return template.rules.map((rule) => {
     const r = (glob: string) => renderString(glob, vars, `rule "${rule.id}"`);
-    return "forbid" in rule
-      ? { ...rule, forbid: r(rule.forbid), ...(rule.except ? { except: rule.except.map(r) } : {}) }
-      : { ...rule, match: r(rule.match), expect: r(rule.expect) };
+    if ("forbid" in rule) return { ...rule, forbid: r(rule.forbid), ...(rule.except ? { except: rule.except.map(r) } : {}) };
+    if ("mustNotImport" in rule) {
+      return {
+        ...rule,
+        from: r(rule.from),
+        mustNotImport: r(rule.mustNotImport),
+        ...(rule.except ? { except: rule.except.map(r) } : {}),
+        ...(rule.fix ? { fix: r(rule.fix) } : {}),
+      };
+    }
+    return { ...rule, match: r(rule.match), expect: r(rule.expect) };
   });
 }
 

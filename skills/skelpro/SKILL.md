@@ -38,7 +38,7 @@ If it reports `uncommitted_changes`, ask the user to commit first. Never pass `-
 
 ## Before finishing work
 
-If the project has a `.skelpro.json`, run `npx -y skelpro check --json` and fix every error. Mention any warnings to the user.
+If the project has a `.skelpro.json`, run `npx -y skelpro check --json` and fix every error. Mention any warnings to the user. An import-boundary error (a file importing a layer it must not, such as a route importing the database) comes with a `fix` in its message: restructure the code that way rather than switching the rule off.
 
 ## Rules
 

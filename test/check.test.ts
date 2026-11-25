@@ -248,7 +248,7 @@ describe("on disk", () => {
     write(".env");
     write(".gitignore", "generated/\n");
     write("generated/y.ts");
-    expect(listProjectPaths(root)).toEqual({ files: [".gitignore", "src/a.ts"], dirs: ["src"] });
+    expect(listProjectPaths(root)).toEqual({ files: [".gitignore", "src/a.ts"], dirs: ["src"], root });
   });
 
   it("loads layout, rules and ignores from .skelpro.json", async () => {

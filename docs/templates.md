@@ -264,14 +264,38 @@ Paths and purposes can use `{{placeholders}}`. The layout is the single source o
 
 ### `rules`
 
-Rules describe structure that [`skelpro check`](#checking-a-project-skelpro-check) enforces. There are two kinds:
+Rules describe structure that [`skelpro check`](#checking-a-project-skelpro-check) enforces. There are three kinds:
 
 | Kind | Fields | Example |
 |---|---|---|
 | Expected companion | `match`, `expect` | every `src/**/*.ts` should have a `src/**/*.test.ts` |
 | Forbidden files | `forbid`, optional `except` | no `*.js` in the root, except `*.config.js` |
+| Import boundary | `from`, `mustNotImport`, optional `except`, `fix` | nothing in `src/routes/**` imports `src/db/**` |
 
-Every rule needs a kebab-case `id`. `severity` is `error`, `warn` or `info`; it defaults to `error` for forbid rules and `warn` for the others. For an expected-companion rule, the file names in `match` and `expect` must each contain exactly one `*` (`*.ts` and `*.test.ts`), so SkelPro can work out each file's companion. The folders map by their fixed prefix: with `src/**/*.ts` and `tests/**/*.test.ts`, `src/a/b.ts` should have `tests/a/b.test.ts`.
+Every rule needs a kebab-case `id`. `severity` is `error`, `warn` or `info`; it defaults to `error` for forbid and import rules and `warn` for the others.
+
+**Import boundaries** keep a project's layers apart, which is where coding agents most often take shortcuts (a route that queries the database directly, a service that imports HTTP code):
+
+```json
+{
+  "id": "routes-use-services",
+  "from": "src/routes/**",
+  "mustNotImport": "src/db/**",
+  "fix": "call a function in src/services/ instead of the database layer"
+}
+```
+
+`skelpro check` then reports each offending import with its line number and the `fix`:
+
+```
+error  src/routes/users.ts  imports src/db/client.ts (line 2): call a function in src/services/ instead of the database layer  [routes-use-services]
+```
+
+- `from` selects the files to scan; `except` lists importing files that are allowed anyway.
+- It reads JavaScript and TypeScript (`import`, `export … from`, `require()`, `import()`) and Python (`import`, `from … import`), ignoring comments. Other files are skipped, as are files over 1 MB.
+- Relative imports are resolved like Node and TypeScript do (`../db/client` finds `client.ts` or `client/index.ts`; `./x.js` finds `x.ts`). Python modules are looked up from the project root and from `src/`.
+- Imports of packages (`react`, `os`) never match. Path aliases such as `@/db` aren't resolved yet, so use relative imports for code a rule needs to see.
+- It's a quick text scan, not a compiler, so unusual syntax can slip through. Treat it as a guard rail, not a proof. For an expected-companion rule, the file names in `match` and `expect` must each contain exactly one `*` (`*.ts` and `*.test.ts`), so SkelPro can work out each file's companion. The folders map by their fixed prefix: with `src/**/*.ts` and `tests/**/*.test.ts`, `src/a/b.ts` should have `tests/a/b.test.ts`.
 
 ### `agents`
 
@@ -467,6 +491,7 @@ Suggested fixes (not run):
 | Forbidden files | `rules` with `forbid` | `scripts.js` in the root | the rule's (default error) |
 | Naming | `layout` entries with `naming` (files directly in that folder) | `src/routes/UserRoutes.ts` should be kebab-case | warn |
 | Expected companions | `rules` with `match` and `expect` | `src/services/billing.ts` has no `billing.test.ts` | the rule's (default warn) |
+| Import boundaries | `rules` with `from` and `mustNotImport` | `src/routes/users.ts` imports `src/db/client.ts` (line 2) | the rule's (default error) |
 | Unknown top-level folders | anything not covered by `layout` (hidden folders are skipped) | `helpers/` isn't in the layout; did you mean `src/lib/`? | info |
 | TODO purposes | purposes left as `TODO` by `init-agents` | `tests/` purpose is still a TODO | info |
 
