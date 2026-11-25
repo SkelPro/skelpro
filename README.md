@@ -2,6 +2,8 @@
 
 SkelPro helps developers create consistent project structures quickly using reusable templates.
 
+**Your AI coding agent builds new projects and modules from your team's templates instead of improvising, and checks its own work.** Install the skill once (`npx skelpro install-skill --global`), then ask Claude Code or Codex for "a new API service" as usual.
+
 ## Sentencified Overview
 
 > **Note:** This document uses the Sentencification technique, a proposed technical writing pattern for creating sentence-level overviews that improve document comprehension.
@@ -22,6 +24,8 @@ SkelPro helps developers create consistent project structures quickly using reus
 12. SkelPro provides update notifications for new releases.
 13. Developers can contribute improvements through the contribution guidelines.
 14. SkelPro is licensed under the Apache License 2.0.
+15. AI coding agents such as Claude Code and Codex can use SkelPro without being told to, through its Agent Skill and the AGENTS.md and CLAUDE.md files in every project.
+16. `skelpro check` lets people and agents confirm that a project still follows its template's layout.
 
 ---
 
@@ -31,6 +35,8 @@ SkelPro is a fast command-line tool that creates project structures from reusabl
 
 It helps developers avoid repetitive setup tasks by generating consistent development environments in seconds.
 
+It's built for AI coding agents as much as for people. An agent that knows about SkelPro creates a new service with one command, from the template your team approved, instead of writing dozens of files from memory. It then reads the project's conventions and runs `skelpro check` before it finishes.
+
 With built-in Git worktree support, SkelPro also enables developers and AI agents to work on isolated branches without interfering with the main project.
 
 ---
@@ -39,7 +45,8 @@ With built-in Git worktree support, SkelPro also enables developers and AI agent
 
 - **JSON Templates** — Define complete project structures using simple JSON files.
 - **Template Variables** — One template, many projects: `{{placeholders}}`, case helpers and optional files.
-- **Agent-Ready Projects** — Every project starts with `AGENTS.md`, pointer files and a `.skelpro.json` manifest.
+- **Agent Skill** — Claude Code and Codex reach for SkelPro on their own when a task needs a new project or module.
+- **Agent-Ready Projects** — Every project starts with `AGENTS.md`, a `CLAUDE.md` that imports it, and a `.skelpro.json` manifest.
 - **Structure Checks** — `skelpro check` reports drift from the layout, in CI, pre-commit hooks or by agents.
 - **MCP Server** — Coding agents (Claude, Cursor, Copilot) list templates, create projects and check structure as tool calls.
 - **Quick Scaffolding** — Generate folders and files instantly from templates.
@@ -308,7 +315,7 @@ npx skelpro install-skill --global   # your personal folders, for every project
 
 Projects created from v2 templates, and `skelpro init-agents`, include the skill automatically (`--no-skill` to opt out). The skill ships inside the npm package, so it always matches the CLI version, and SkelPro never overwrites a copy you've edited.
 
-**2. AGENTS.md tells agents in every project.** Generated `AGENTS.md` files end with a short "Creating new code" section: use SkelPro for new projects and modules, and run `npx -y skelpro check` before finishing.
+**2. AGENTS.md and CLAUDE.md tell agents in every project.** Generated `AGENTS.md` files end with a short "Creating new code" section: use SkelPro for new projects and modules, and run `npx -y skelpro check` before finishing. Codex reads `AGENTS.md`; the generated `CLAUDE.md` imports it (`@AGENTS.md`) for Claude Code. Because these files and the skill are committed with the project, everyone who clones it gets the same behaviour from their agent, without installing anything.
 
 **3. The CLI and MCP server do the work.** Agents run the CLI with `--json` (one JSON object out, with a `fix` on every error and `nextSteps` on success), or call SkelPro's [MCP](https://modelcontextprotocol.io) server for typed tools:
 
@@ -317,6 +324,8 @@ claude mcp add skelpro -- npx -y skelpro mcp   # Claude Code
 codex mcp add skelpro -- npx -y skelpro mcp    # Codex
 npx skelpro mcp --print-config                 # the JSON for Cursor, Claude Desktop and others
 ```
+
+The server is also listed in the official [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.SkelPro/skelpro`.
 
 Templates come from `.skelpro/templates/` in the repository, `~/.skelpro/templates/`, and URLs you list in `~/.skelpro/config.json`. Neither the CLI's `list` nor the MCP server fetches a URL an agent supplies; the server only writes inside the folder it was started in (plus any `--root`), nothing is overwritten unless asked, and template size is capped.
 
