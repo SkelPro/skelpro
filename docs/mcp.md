@@ -111,6 +111,10 @@ VS Code uses a `servers` key. In `.vscode/mcp.json`:
 
 Some clients can't start `npx` directly on Windows. If the server doesn't start, use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "skelpro", "mcp"]`.
 
+### MCP Registry
+
+SkelPro is listed in the official [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.SkelPro/skelpro`, which clients and MCP directories use to find and install servers. The entry is [server.json](../server.json); the release workflow updates its version and publishes it after each npm release.
+
 ## Tools
 
 | Tool | Inputs | Returns |

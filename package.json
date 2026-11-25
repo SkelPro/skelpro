@@ -1,6 +1,7 @@
 {
   "name": "skelpro",
   "version": "1.5.3",
+  "mcpName": "io.github.SkelPro/skelpro",
   "main": "./dist/src/index.js",
   "bin": {
     "skelpro": "dist/cli.js"

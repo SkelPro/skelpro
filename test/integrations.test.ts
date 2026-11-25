@@ -27,6 +27,41 @@ function filesUnder(dir: string, rel = ""): Record<string, string> {
   return out;
 }
 
+describe("MCP Registry entry (server.json)", () => {
+  const read = (f: string) => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, f), "utf8"));
+
+  it("matches package.json, as the registry requires", () => {
+    const pkg = read("package.json");
+    const server = read("server.json");
+    expect(server.name).toBe(pkg.mcpName);
+    expect(server.name).toMatch(/^io\.github\.SkelPro\//); // namespace proven by the SkelPro org's OIDC token
+    expect(server.description.length).toBeLessThanOrEqual(100);
+    expect(server.packages).toEqual([
+      expect.objectContaining({
+        registryType: "npm",
+        identifier: pkg.name,
+        transport: { type: "stdio" },
+        packageArguments: [{ type: "positional", value: "mcp" }],
+      }),
+    ]);
+  });
+
+  it("the sync script copies the version (run by the release workflow)", () => {
+    for (const f of ["package.json", "server.json", "scripts/sync-server-json.mjs"]) {
+      fs.mkdirSync(path.dirname(path.join(work, f)), { recursive: true });
+      fs.copyFileSync(path.join(REPO_ROOT, f), path.join(work, f));
+    }
+    const pkg = JSON.parse(fs.readFileSync(path.join(work, "package.json"), "utf8"));
+    fs.writeFileSync(path.join(work, "package.json"), JSON.stringify({ ...pkg, version: "9.8.7" }));
+
+    const r = spawnSync(process.execPath, [path.join(work, "scripts", "sync-server-json.mjs")], { encoding: "utf8" });
+    expect(r.status, r.stderr).toBe(0);
+    const server = JSON.parse(fs.readFileSync(path.join(work, "server.json"), "utf8"));
+    expect(server.version).toBe("9.8.7");
+    expect(server.packages[0].version).toBe("9.8.7");
+  });
+});
+
 describe("Claude Code plugin (integrations/claude-plugin)", () => {
   it("is up to date with the skill: regenerating changes nothing", () => {
     const r = spawnSync(process.execPath, [path.join(REPO_ROOT, "scripts", "build-claude-plugin.mjs"), work], { encoding: "utf8" });

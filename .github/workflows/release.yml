@@ -45,8 +45,31 @@ jobs:
       # package is linked to this workflow on npmjs.com. An NPM_TOKEN secret
       # still works instead, if one is set.
       - name: Release
-        run: npx semantic-release
+        run: |
+          before=$(node -p "require('./package.json').version")
+          npx semantic-release
+          after=$(node -p "require('./package.json').version")
+          # @semantic-release/npm writes the new version into package.json
+          # (not committed), so a change means a release was just published.
+          if [ "$before" != "$after" ]; then echo "version=$after" >> "$GITHUB_OUTPUT"; fi
+        id: release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
+
+      # List the new version in the official MCP Registry
+      # (registry.modelcontextprotocol.io), which MCP clients and directories
+      # read. It only stores server.json; the package itself is on npm.
+      # Signs in with this workflow's OIDC token, so no secret is needed. A
+      # registry outage must not fail an npm release that already happened.
+      - name: Publish to the MCP Registry
+        if: steps.release.outputs.version
+        continue-on-error: true
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.9
+        run: |
+          node scripts/sync-server-json.mjs
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
