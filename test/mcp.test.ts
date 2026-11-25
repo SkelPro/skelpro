@@ -95,7 +95,7 @@ const exists = (rel: string) => fs.existsSync(path.join(cwd, rel));
 // ---------------------------------------------------------------- tests
 
 describe("tools", () => {
-  it("lists the five tools", async () => {
+  it("lists the six tools", async () => {
     const server = createServer({ cwd, home });
     const [c, s] = InMemoryTransport.createLinkedPair();
     await server.connect(s);
@@ -108,12 +108,42 @@ describe("tools", () => {
       "list_templates",
       "save_template",
       "scaffold_project",
+      "update_project",
     ]);
     const scaffold = tools.find((t) => t.name === "scaffold_project")!;
     expect(scaffold.description).toMatch(/Prefer this over writing boilerplate files by hand/);
     expect(Object.keys(scaffold.inputSchema.properties ?? {})).toEqual(
       expect.arrayContaining(["template", "targetDir", "variables", "dryRun", "overwrite"]),
     );
+  });
+});
+
+describe("update_project", () => {
+  it("lists the changes by default, applies them with dryRun: false", async () => {
+    const s = await connect();
+    const made = await s.call("scaffold_project", { template: "svc", targetDir: "billing", variables: { owner: "payments" }, dryRun: false });
+    expect(made.isError, JSON.stringify(made.data)).toBe(false);
+
+    const next = { ...svcTemplate, version: "1.3.0", files: { ...svcTemplate.files, "README.md": "# {{projectName}} ({{owner}})\n" } };
+    fs.writeFileSync(path.join(cwd, ".skelpro", "templates", "svc.json"), JSON.stringify(next));
+
+    const plan = await s.call("update_project", { projectDir: "billing" });
+    expect(plan.isError, JSON.stringify(plan.data)).toBe(false);
+    expect(plan.data).toMatchObject({ projectDir: "billing", dryRun: true, template: { from: "1.2.0", to: "1.3.0" } });
+    expect(plan.data.changes).toEqual([{ path: "README.md", action: "update" }]);
+    expect(plan.data.nextStep).toMatch(/dryRun: false/);
+    expect(fs.readFileSync(path.join(cwd, "billing", "README.md"), "utf8")).toMatch(/port 3000/);
+
+    const done = await s.call("update_project", { projectDir: "billing", dryRun: false });
+    expect(done.isError, JSON.stringify(done.data)).toBe(false);
+    expect(fs.readFileSync(path.join(cwd, "billing", "README.md"), "utf8")).toBe("# billing (payments)\n");
+    expect(done.data.nextStep).toMatch(/check_structure/);
+  });
+
+  it("refuses a project outside the allowed roots", async () => {
+    const { isError, data } = await (await connect()).call("update_project", { projectDir: "../elsewhere" });
+    expect(isError).toBe(true);
+    expect(data.error.code).toBe("outside_allowed_roots");
   });
 });
 
@@ -182,7 +212,7 @@ describe("scaffold_project", () => {
     expect(isError).toBe(false);
     expect(data).toMatchObject({ targetDir: "billing", dryRun: true, written: false, conflicts: [] });
     expect(data.files.sort()).toEqual([
-      ".agents/skills/skelpro/SKILL.md", ".agents/skills/skelpro/references/reference.md", ".claude/skills/skelpro/SKILL.md", ".claude/skills/skelpro/references/reference.md", ".skelpro.json", "AGENTS.md", "CLAUDE.md", "README.md", "src/index.ts",
+      ".agents/skills/skelpro/SKILL.md", ".agents/skills/skelpro/references/reference.md", ".claude/skills/skelpro/SKILL.md", ".claude/skills/skelpro/references/reference.md", ".skelpro.json", ".skelpro/base-template.json", "AGENTS.md", "CLAUDE.md", "README.md", "src/index.ts",
     ]);
     expect(data.agentsMd).toContain("Run npm test.");
     expect(data.nextStep).toMatch(/dryRun: false/);

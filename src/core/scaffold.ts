@@ -10,7 +10,7 @@
 import fs from "fs";
 import path from "path";
 import { planScaffold, writePlan, type PlannedEntry } from "../hooks/scaffoldJSON";
-import { addAgentFiles } from "../template/agents";
+import { BASE_TEMPLATE_FILE, addAgentFiles, baseSnapshot } from "../template/agents";
 import { projectSkillTree } from "../skill/install";
 import {
   listPaths,
@@ -45,6 +45,13 @@ export interface PrepareRequest {
    * Codex (.agents/skills/skelpro/) to v2 projects. Default true; needs agentFiles.
    */
   skill?: boolean;
+  /**
+   * Add .skelpro/base-template.json, the template as created, which
+   * `skelpro update` merges against later. Default true; needs agentFiles.
+   */
+  snapshot?: boolean;
+  /** The date for {{date}} and {{year}}; today if not given. */
+  now?: Date;
 }
 
 export interface PreparedTree {
@@ -61,6 +68,7 @@ export async function prepareTree(request: PrepareRequest): Promise<PreparedTree
     projectName: request.projectName ?? path.basename(request.targetDir),
     provided: request.variables ?? {},
     ask: request.ask,
+    now: request.now,
   });
   const rendered = renderTemplate(template, vars);
   let tree =
@@ -78,6 +86,11 @@ export async function prepareTree(request: PrepareRequest): Promise<PreparedTree
     const existing = new Set(listPaths(tree as never));
     tree = { ...tree };
     for (const [p, content] of Object.entries(skill)) if (!existing.has(p)) tree[p] = content;
+  }
+
+  // What the project was made from, so `skelpro update` can tell your changes from the template's.
+  if (template.version === 2 && request.agentFiles !== false && request.snapshot !== false) {
+    tree = { ...tree, [BASE_TEMPLATE_FILE]: baseSnapshot(request.json, String(vars.projectName)) };
   }
 
   const declared: Variables = {};

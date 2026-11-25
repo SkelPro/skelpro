@@ -48,6 +48,7 @@ With built-in Git worktree support, SkelPro also enables developers and AI agent
 - **Agent Skill** — Claude Code and Codex reach for SkelPro on their own when a task needs a new project or module.
 - **Agent-Ready Projects** — Every project starts with `AGENTS.md`, a `CLAUDE.md` that imports it, and a `.skelpro.json` manifest.
 - **Structure Checks** — `skelpro check` reports drift from the layout, in CI, pre-commit hooks or by agents.
+- **Template Updates** — `skelpro update` pulls a template's improvements into projects made from it, merging with your own changes.
 - **MCP Server** — Coding agents (Claude, Cursor, Copilot) list templates, create projects and check structure as tool calls.
 - **Quick Scaffolding** — Generate folders and files instantly from templates.
 - **Interactive Mode** — Guided prompts for common project setup workflows.
@@ -97,6 +98,7 @@ SkelPro displays available actions and guides users through common workflows.
 | `skelpro info <template>` | Show a template's name, description, variables and files |
 | `skelpro init-agents [path]` | Add `AGENTS.md`, pointer files and `.skelpro.json` to an existing project |
 | `skelpro check [path]` | Check a project's structure against its layout and rules |
+| `skelpro update [path]` | Update a project to its template's latest version, keeping your changes |
 | `skelpro mcp` | Start the MCP server for coding agents |
 | `skelpro install-skill` | Install the Agent Skill so Claude Code and Codex know when to use SkelPro |
 | `skelpro agents spawn\|list\|cleanup` | Isolated Git worktrees for coding agents, one per task |
@@ -159,6 +161,17 @@ SkelPro displays available actions and guides users through common workflows.
 | `--fix` | Create missing required folders (never moves, renames or deletes) |
 | `--staged` | Only report problems in staged files (for pre-commit hooks) |
 | `--changed` | Only report problems in staged, unstaged and untracked files |
+
+### `update`
+
+| Option | Description |
+|--------|-------------|
+| `--template <template>` | Template to update to (name, file or URL); default: the one in `.skelpro.json` |
+| `--var <name=value>` | Value for a variable the new template version adds (repeatable) |
+| `--dry-run` | Show what would change, without writing anything |
+| `--check` | Exit 1 if an update is available, without writing (for CI) |
+| `-f, --force` | Update even if the project has uncommitted changes |
+| `--json` | Print the result as JSON |
 
 ### `cleanup`
 
@@ -299,6 +312,18 @@ skelpro check --staged         # in a pre-commit hook
 ```
 
 Generated `AGENTS.md` files tell coding agents to run it before they finish. See [Checking a project](docs/templates.md#checking-a-project-skelpro-check), including copy-paste setup for [CI](docs/templates.md#in-ci) and [pre-commit hooks](docs/templates.md#as-a-pre-commit-hook).
+
+### Updating Projects
+
+When a template improves, `skelpro update` brings the projects made from it up to date. Files only the template changed get the new version, files only you changed are kept, and files you both changed are merged, with Git-style conflict markers where the changes clash.
+
+```bash
+skelpro update --dry-run   # what would change
+skelpro update             # apply it, then review with git diff
+skelpro update --check     # in CI: exit 1 if an update is available
+```
+
+Every new project keeps a copy of its template in `.skelpro/base-template.json` so updates can tell your changes from the template's. See [Updating a project](docs/templates.md#updating-a-project-skelpro-update).
 
 ---
 

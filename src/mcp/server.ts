@@ -22,6 +22,7 @@ import { TemplateError, listPaths, parseTemplate } from "../template/render";
 import { SkelproError, toErrorPayload } from "../core/errors";
 import { assertInsideRoots } from "../core/roots";
 import { scaffoldProject } from "../core/scaffold";
+import { readManifest, updateProject } from "../core/update";
 import { listTemplates } from "../core/catalog";
 import { saveTemplate } from "../core/save";
 import { buildReport, listProjectPaths } from "../check/check";
@@ -262,6 +263,58 @@ export function createServer(options: ServerOptions): McpServer {
               ? "No errors. Consider fixing the warnings."
               : "The structure matches the layout and rules.",
         };
+      }),
+  );
+
+  server.registerTool(
+    "update_project",
+    {
+      title: "Update a project to its template's latest version",
+      description:
+        "Bring a project made from a template up to date with the template's current version, keeping the " +
+        "project's own changes: files only the template changed are replaced, files only the project changed " +
+        "are kept, and files both changed are merged (with conflict markers where they clash). By default this " +
+        "is a dry run that lists the changes; show them to the user, then call again with dryRun: false. " +
+        "After a real update, resolve any conflicts, then run check_structure.",
+      inputSchema: {
+        projectDir: z.string().optional().default(".").describe("Project folder (with a .skelpro.json), relative to the server's folder."),
+        template: z
+          .string()
+          .optional()
+          .describe("Template name from list_templates. Default: the template named in the project's .skelpro.json."),
+        variables: variablesSchema.describe("Values for variables the new template version adds."),
+        dryRun: z.boolean().optional().default(true).describe("true (default): only list the changes. false: write them."),
+        force: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Update even if the project has uncommitted changes. Only with the user's agreement."),
+      },
+    },
+    async ({ projectDir, template, variables, dryRun, force }) =>
+      guard(async () => {
+        const dir = assertInsideRoots(path.resolve(cwd, projectDir ?? "."), roots, "projectDir");
+        // Only named templates: never a URL or path taken from a project file.
+        const name = template ?? readManifest(dir).template?.name;
+        if (!name) {
+          throw new SkelproError(
+            "template_not_found",
+            "The project's .skelpro.json doesn't name its template.",
+            "Pass template with a name from list_templates.",
+          );
+        }
+        const { entries, limits } = context();
+        const entry = findTemplate(name, entries);
+        const json = await readTemplateEntry(entry, limits);
+        const result = await updateProject({ projectDir: dir, json, source: entry.location, variables, dryRun: dryRun ?? true, force: force ?? false, limits });
+        const nextStep = result.upToDate
+          ? "The project is up to date with its template."
+          : result.dryRun
+            ? "Show these changes to the user, then call update_project again with dryRun: false to apply them."
+            : result.conflicts.length
+              ? `Resolve the conflict markers in ${result.conflicts.join(", ")}, then run check_structure.`
+              : "Done. Review the changes with git diff, then run check_structure.";
+        return { ...result, projectDir: path.relative(cwd, dir) || ".", nextStep };
       }),
   );
 

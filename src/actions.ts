@@ -12,6 +12,7 @@ import { askForVariables, canPrompt } from "./template/prompt";
 import { loadTemplate } from "./core/catalog";
 import { conflictsError, planTree, prepareTree, writePlan } from "./core/scaffold";
 import { saveTemplate, type SaveResult } from "./core/save";
+import { readManifest, updateProject, type UpdateResult } from "./core/update";
 import { limitsFrom, loadConfig } from "./core/templates";
 import { SkelproError } from "./core/errors";
 import installDeps, { planInstall } from "./hooks/installDeps";
@@ -235,6 +236,146 @@ export function printCreate(outcome: CreateOutcome): void {
     if (r.worktree) console.log(`Worktree on branch ${r.worktree.branch} at ${rel(r.worktree.path)}`);
     if (r.installed) console.log("Dependencies installed.");
   }
+  printNextSteps(outcome.nextSteps);
+}
+
+// ---------------------------------------------------------------- update
+
+export interface UpdateOptions {
+  /** The project folder (default "."). */
+  projectPath?: string;
+  /** The template to update to; default: where .skelpro.json says it came from. */
+  template?: string;
+  vars?: string[];
+  dryRun?: boolean;
+  /** Exit 1 if an update is available, without writing (for CI). */
+  check?: boolean;
+  /** Update even with uncommitted changes. */
+  force?: boolean;
+}
+
+export interface UpdateOutcome {
+  result: UpdateResult;
+  nextSteps: string[];
+  warnings: string[];
+  exitCode?: number;
+  error?: { code: string; message: string; fix?: string };
+}
+
+/** Finds the template a project was made from: its recorded source, else its name. */
+async function templateForProject(projectDir: string, given?: string) {
+  if (given) return loadTemplate(given, { cwd: process.cwd() });
+  const { template = {} } = readManifest(projectDir);
+  const source = template.source;
+  if (source && /^https?:\/\//i.test(source)) return loadTemplate(source, { cwd: projectDir });
+  if (source && fs.existsSync(path.resolve(projectDir, source))) return loadTemplate(path.resolve(projectDir, source), { cwd: projectDir });
+  if (template.name) {
+    try {
+      return await loadTemplate(template.name, { cwd: projectDir });
+    } catch {
+      // fall through to the error below
+    }
+  }
+  throw new SkelproError(
+    "template_not_found",
+    `Can't find the template this project was made from${source ? ` (${source})` : ""}.`,
+    "Pass it with --template <name|path|url>.",
+  );
+}
+
+export async function updateFromTemplate(options: UpdateOptions): Promise<UpdateOutcome> {
+  const projectDir = path.resolve(options.projectPath ?? ".");
+  const loaded = await templateForProject(projectDir, options.template);
+  const dryRun = Boolean(options.dryRun || options.check);
+  const result = await updateProject({
+    projectDir,
+    json: loaded.json,
+    source: loaded.source,
+    variables: parseVarFlags(options.vars),
+    dryRun,
+    force: options.force,
+    limits: limitsFrom(loadConfig()),
+  });
+
+  const warnings: string[] = [];
+  if (!result.hadBase) {
+    warnings.push(
+      "This project has no record of the template it was made from (.skelpro/base-template.json), so only new files are added; " +
+        "files that differ are listed, not changed. After this update it has one, and later updates merge.",
+    );
+  }
+
+  const pending = result.changes.some((c) => c.action !== "skip") || !result.upToDate;
+  if (options.check) {
+    return pending
+      ? {
+          result,
+          nextSteps: ["Run skelpro update --dry-run to see the changes, then skelpro update to apply them."],
+          warnings,
+          exitCode: 1,
+          error: { code: "update_available", message: `A template update is available for ${rel(projectDir)}.`, fix: "Run skelpro update." },
+        }
+      : { result, nextSteps: [], warnings };
+  }
+
+  if (result.upToDate) return { result, nextSteps: [], warnings };
+
+  if (dryRun) {
+    return {
+      result,
+      nextSteps: [
+        result.conflicts.length
+          ? `Run skelpro update to apply; ${result.conflicts.length} file(s) will need their conflicts resolved.`
+          : "Run the same command without --dry-run to apply these changes.",
+      ],
+      warnings,
+    };
+  }
+
+  const nextSteps = [
+    ...result.conflicts.map((f) => `Resolve the conflict markers (<<<<<<< yours ... >>>>>>>) in ${f}`),
+    "Review the changes with git diff",
+    "Run npx -y skelpro check",
+  ];
+  if (result.conflicts.length) {
+    return {
+      result,
+      nextSteps,
+      warnings,
+      exitCode: 1,
+      error: {
+        code: "merge_conflicts",
+        message: `${result.conflicts.length} file(s) changed in both the project and the template: ${result.conflicts.join(", ")}`,
+        fix: "Edit each file to keep the right lines and remove the conflict markers, then run skelpro check.",
+      },
+    };
+  }
+  return { result, nextSteps, warnings };
+}
+
+const UPDATE_VERB: Record<string, string> = {
+  create: "create  ",
+  update: "update  ",
+  merge: "merge   ",
+  conflict: "CONFLICT",
+  delete: "delete  ",
+  skip: "skip    ",
+};
+
+/** Text output for `update`. */
+export function printUpdate(outcome: UpdateOutcome): void {
+  const r = outcome.result;
+  const versions = r.template.from || r.template.to ? ` (${r.template.from ?? "?"} → ${r.template.to ?? "?"})` : "";
+  if (r.upToDate) {
+    console.log(toneLevel.success(`${rel(r.projectDir)} is up to date with its template${r.template.to ? ` ${r.template.to}` : ""}.`, "done"));
+    return;
+  }
+  const header = r.dryRun
+    ? `Dry run: what updating ${rel(r.projectDir)} from its template${versions} would change, nothing written.`
+    : `Updated ${rel(r.projectDir)} from its template${versions}.`;
+  console.log(r.dryRun || r.conflicts.length ? header : toneLevel.success(header, "done"));
+  if (!r.changes.length) console.log(`  No file changes; .skelpro.json (layout, rules, version) ${r.dryRun ? "would be" : "is"} updated.`);
+  for (const c of r.changes) console.log(`  ${UPDATE_VERB[c.action]} ${c.path}${c.reason ? `  (${c.reason})` : ""}`);
   printNextSteps(outcome.nextSteps);
 }
 

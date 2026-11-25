@@ -186,6 +186,7 @@ my-api/
 ├── AGENTS.md        # instructions + a generated "Project layout" section
 ├── CLAUDE.md        # imports AGENTS.md (@AGENTS.md) so Claude Code reads it
 ├── .skelpro.json    # manifest: template, variables, layout and rules
+├── .skelpro/base-template.json   # the template as it was used, for `skelpro update`
 ├── .claude/skills/skelpro/   # the SkelPro Agent Skill, for Claude Code
 ├── .agents/skills/skelpro/   # the same skill, for Codex
 └── ...project files
@@ -300,6 +301,8 @@ Every project created from a v2 template gets a `.skelpro.json`. It records:
 
 This lets `skelpro check` work months later without the original template. Commit it with the project. Templates can't include their own `.skelpro.json`; it's always generated.
 
+Next to it, `.skelpro/base-template.json` keeps a copy of the template exactly as the project was made from it. `skelpro update` compares against it to tell your changes from the template's (see [Updating a project](#updating-a-project-skelpro-update)). Commit it too. `save` and `check` ignore it.
+
 v1 templates don't get any of these files, so they keep producing exactly what they contain.
 
 ### Existing projects: `skelpro init-agents`
@@ -379,6 +382,53 @@ A feature-module template is an ordinary v2 template. This one adds a route, a s
 ```
 
 `skelpro create payments feature-module --into ./src/modules` then adds `src/modules/payments/payments.routes.ts`, `payments.service.ts` and `payments.test.ts`. In the MCP server, the same thing is `scaffold_project` with `addToExisting: true`.
+
+## Updating a project: `skelpro update`
+
+Templates improve: a new lint rule, a CI fix, an extra folder. `skelpro update` brings a project made from a template up to date with the template's current version, without losing the project's own changes.
+
+```bash
+skelpro update --dry-run        # in the project folder: what would change
+skelpro update                  # apply it
+skelpro update --var region=eu  # values for variables the new version adds
+skelpro update --check          # exit 1 if an update is available (for CI)
+```
+
+It finds the template where `.skelpro.json` says it came from (its `source`, or else its `name` in `skelpro list`); pass `--template <name|path|url>` to use another.
+
+For every file, it compares three versions: the file as the **old** template made it (from `.skelpro/base-template.json`), as the **new** template makes it, and as it is in **your** project now:
+
+| What changed | What update does |
+|---|---|
+| Only the template | Writes the new version (`update`) |
+| Only your project | Keeps yours |
+| Both, on different lines | Merges them (`merge`) |
+| Both, on the same lines | Writes both, with conflict markers (`conflict`) |
+| The template added a file | Creates it (`create`) |
+| The template removed a file you didn't change | Deletes it (`delete`) |
+| The template removed a file you changed, or changed a file you deleted | Leaves it alone and says why (`skip`) |
+
+Conflicts look like Git's:
+
+```
+<<<<<<< yours
+{ "port": 4000 }
+=======
+{ "port": 5000 }
+>>>>>>> template 1.1.0
+```
+
+Edit each one to keep the right lines, remove the markers, then run `skelpro check`. Merging uses `git merge-file`, so Git must be installed.
+
+`.skelpro.json` takes the new template's version, layout, rules and variables (keeping fields you added, such as `ignore`), and gets an `updatedAt` date. `{{date}}` and `{{projectName}}` keep the values from when the project was created, so they don't show up as changes.
+
+Safety:
+
+- In a Git repository, update refuses to run while the project has uncommitted changes, so you can always review it with `git diff` and undo it. `--force` skips this.
+- Template paths are checked like `create`'s: nothing is written outside the project.
+- Projects created before SkelPro had `update` have no `.skelpro/base-template.json`. For them, update only adds new files and lists files that differ, without touching them. Afterwards they have one, and later updates merge normally.
+
+Exit codes: `0` done, or nothing to do; `1` conflicts to resolve (`merge_conflicts`), uncommitted changes, or with `--check`, an update is available (`update_available`). In the MCP server, the same thing is `update_project`, which is a dry run unless `dryRun: false`.
 
 ## Checking a project: `skelpro check`
 

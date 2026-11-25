@@ -11,7 +11,9 @@ import {
   describeTemplate,
   printCreate,
   printSave,
+  printUpdate,
   saveProject,
+  updateFromTemplate,
   type TemplateInfo,
 } from "./src/actions";
 import { runCommand } from "./src/cli/output";
@@ -230,6 +232,37 @@ program
         into: opt.into,
       });
       return { ...outcome, text: () => printCreate(outcome) };
+    }),
+  );
+
+// ---------------------------------------------------------------- update
+
+program
+  .command("update [projectPath]")
+  .description("Bring a project up to date with the latest version of its template, keeping your changes")
+  .option("--template <template>", "Template to update to (name, file or URL); default: the one in .skelpro.json")
+  .option("--var <name=value>", "Value for a variable the new template version adds (repeatable)", collect, [])
+  .option("--dry-run", "Show what would change, without writing anything")
+  .option("--check", "Exit 1 if an update is available, without writing (for CI)")
+  .option("-f, --force", "Update even if the project has uncommitted changes")
+  .option("--json", JSON_HELP)
+  .addHelpText(
+    "after",
+    examples("skelpro update --dry-run", "skelpro update", "skelpro update ./invoices-api --var region=eu --json", "skelpro update --check") +
+      "\nFiles only the template changed are replaced; files only you changed are kept; files both changed are merged,\n" +
+      "with conflict markers where the changes clash. Exit codes: 0 done, 1 conflicts to resolve (or --check: update available).\n",
+  )
+  .action((projectPath, opt) =>
+    runCommand("update", Boolean(opt.json), async () => {
+      const outcome = await updateFromTemplate({
+        projectPath,
+        template: opt.template,
+        vars: opt.var,
+        dryRun: Boolean(opt.dryRun),
+        check: Boolean(opt.check),
+        force: Boolean(opt.force),
+      });
+      return { ...outcome, text: () => printUpdate(outcome) };
     }),
   );
 

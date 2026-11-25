@@ -20,6 +20,9 @@ export const BUILTIN_IGNORES: string[] = [
   "*.pem",
   "*.key",
 
+  // SkelPro's record of the template a project was made from (for `skelpro update`).
+  "/.skelpro/base-template.json",
+
   // Build output and local environments, anchored to the project root so a
   // nested `lib/bin` or `src/build` folder is kept.
   "/dist/",

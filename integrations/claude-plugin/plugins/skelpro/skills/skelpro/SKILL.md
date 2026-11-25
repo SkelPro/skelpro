@@ -1,6 +1,6 @@
 ---
 name: skelpro
-description: Create new projects, services, packages or feature modules from the team's SkelPro templates, and check that a project follows its template's structure. Use whenever the user asks to start, scaffold, bootstrap, set up or create a new project, app, API, service, package, library or module, instead of writing boilerplate files by hand. Also use before finishing work in a project that has a .skelpro.json file. Not for editing, explaining or fixing existing code.
+description: Create new projects, services, packages or feature modules from the team's SkelPro templates, update projects to their template's latest version, and check that a project follows its template's structure. Use whenever the user asks to start, scaffold, bootstrap, set up or create a new project, app, API, service, package, library or module, instead of writing boilerplate files by hand, or to update a project to its template. Also use before finishing work in a project that has a .skelpro.json file. Not for editing, explaining or fixing existing code.
 ---
 
 # Scaffolding with SkelPro
@@ -24,6 +24,17 @@ For "add a payments module" and similar, look for a module or feature template i
 `npx -y skelpro create <name> <template> --into <folder> --var key=value --dry-run --json`
 
 Then run it again without `--dry-run`, plus `--yes`. `--into` never creates AGENTS.md or .skelpro.json, and lists every file it adds.
+
+## Update a project to its template
+
+For "update this project to the latest template" or "pull in the template changes", in a project with a `.skelpro.json`:
+
+1. Preview: `npx -y skelpro update --dry-run --json`. Show the user the `changes`.
+2. Apply: `npx -y skelpro update --json`. Pass `--var key=value` for any variable the new version adds.
+3. If the result lists `conflicts`, resolve the `<<<<<<<` markers in those files, keeping the right lines from both sides.
+4. Follow `nextSteps`: review `git diff`, then run `npx -y skelpro check --json`.
+
+If it reports `uncommitted_changes`, ask the user to commit first. Never pass `--force` without their agreement.
 
 ## Before finishing work
 

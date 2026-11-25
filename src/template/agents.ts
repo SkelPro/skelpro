@@ -21,6 +21,20 @@ import {
 
 export const MANIFEST_FILE = ".skelpro.json";
 export const AGENTS_FILE = "AGENTS.md";
+/** The template a project was made from (or last updated to), for `skelpro update`. */
+export const BASE_TEMPLATE_FILE = ".skelpro/base-template.json";
+
+export interface BaseSnapshot {
+  skelproBase: 1;
+  /** projectName when the project was made, which the template may use without declaring it. */
+  projectName: string;
+  template: unknown;
+}
+
+export function baseSnapshot(template: unknown, projectName: string): string {
+  const snapshot: BaseSnapshot = { skelproBase: 1, projectName, template };
+  return `${JSON.stringify(snapshot, null, 2)}\n`;
+}
 /**
  * Ends every AGENTS.md SkelPro writes, so agents in this project reach for
  * SkelPro instead of hand-writing boilerplate, and check their own work.
