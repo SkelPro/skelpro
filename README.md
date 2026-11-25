@@ -99,6 +99,7 @@ SkelPro displays available actions and guides users through common workflows.
 | `skelpro init-agents [path]` | Add `AGENTS.md`, pointer files and `.skelpro.json` to an existing project |
 | `skelpro check [path]` | Check a project's structure against its layout and rules |
 | `skelpro update [path]` | Update a project to its template's latest version, keeping your changes |
+| `skelpro install-hooks [path]` | Run `check` automatically: a Claude Code Stop hook, a pre-commit hook and a GitHub Actions workflow |
 | `skelpro mcp` | Start the MCP server for coding agents |
 | `skelpro install-skill` | Install the Agent Skill so Claude Code and Codex know when to use SkelPro |
 | `skelpro agents spawn\|list\|cleanup` | Isolated Git worktrees for coding agents, one per task |
@@ -171,6 +172,14 @@ SkelPro displays available actions and guides users through common workflows.
 | `--dry-run` | Show what would change, without writing anything |
 | `--check` | Exit 1 if an update is available, without writing (for CI) |
 | `-f, --force` | Update even if the project has uncommitted changes |
+| `--json` | Print the result as JSON |
+
+### `install-hooks`
+
+| Option | Description |
+|--------|-------------|
+| `--only <kinds>` | Only these hooks, comma-separated: `claude`, `git`, `github` (default: all three) |
+| `--dry-run` | Show what would change without writing anything |
 | `--json` | Print the result as JSON |
 
 ### `cleanup`
@@ -311,7 +320,7 @@ skelpro check --fix            # create missing required folders
 skelpro check --staged         # in a pre-commit hook
 ```
 
-Generated `AGENTS.md` files tell coding agents to run it before they finish. See [Checking a project](docs/templates.md#checking-a-project-skelpro-check), including copy-paste setup for [CI](docs/templates.md#in-ci) and [pre-commit hooks](docs/templates.md#as-a-pre-commit-hook).
+Generated `AGENTS.md` files tell coding agents to run it before they finish. To make it automatic, `skelpro install-hooks` adds a Claude Code Stop hook (when Claude finishes, problems in the files it changed send it back to fix them), a pre-commit hook and a GitHub Actions workflow, without overwriting anything. See [Checking a project](docs/templates.md#checking-a-project-skelpro-check), including copy-paste setup for [CI](docs/templates.md#in-ci) and [pre-commit hooks](docs/templates.md#as-a-pre-commit-hook).
 
 ### Updating Projects
 

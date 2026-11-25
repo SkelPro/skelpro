@@ -515,9 +515,36 @@ For a naming problem, `check` prints the `git mv` command that would fix it, but
 
 They limit what is *reported*, not what is looked at: an expected-companion check still sees the whole project, so an unchanged `billing.test.ts` still counts. Findings about the project as a whole, such as a missing required folder, aren't about any change and only show up in a full check.
 
+### Automatically: `skelpro install-hooks`
+
+One command sets up all three places `check` should run, so nobody (person or agent) has to remember it:
+
+```bash
+skelpro install-hooks             # in the project folder
+skelpro install-hooks --dry-run   # show what would change
+skelpro install-hooks --only claude,github
+```
+
+| Hook | File | What it does |
+|---|---|---|
+| `claude` | `.claude/settings.json` | A Claude Code **Stop hook**. When Claude finishes, it checks the files Claude changed; if they break a rule, Claude is sent back with the problems and how to fix them. |
+| `git` | `.husky/pre-commit` if the project uses Husky, else `.git/hooks/pre-commit` | Runs `check --staged` before every commit. |
+| `github` | `.github/workflows/skelpro-check.yml` | Runs `check --format github` on pull requests and pushes to `main`, with annotations on the pull request. |
+
+It never overwrites anything. Existing Claude settings and Husky hooks get the new entry added, keeping what's there. A project that uses the pre-commit framework, an existing plain Git hook, or settings that aren't valid JSON are left alone, and the output shows the snippet to add yourself. Running it again changes nothing. The files go at the root of the Git repository; for a project in a subfolder, the commands point at that folder. Commit them so the whole team gets the hooks (`.git/hooks` is local to your clone).
+
+How the Claude Code hook behaves:
+
+- **Only what Claude changed.** It checks staged, unstaged and untracked files, so Claude isn't sent after problems that were there before it started. Outside Git, it checks the whole project.
+- **Errors only.** Warnings don't hold Claude back.
+- **No loops.** If Claude is already continuing because of this hook, the next stop goes through.
+- **Never in the way.** Outside a SkelPro project, or if the check itself can't run, the hook does nothing.
+
+It runs `npx -y skelpro check --hook claude`, which reads the hook input Claude Code sends and answers in its format.
+
 ### In CI
 
-Add one step to a GitHub Actions workflow. Problems show up as annotations on the pull request, and errors fail the job:
+Add one step to a GitHub Actions workflow (or let `install-hooks` write the whole workflow). Problems show up as annotations on the pull request, and errors fail the job:
 
 ```yaml
 - name: Check project structure

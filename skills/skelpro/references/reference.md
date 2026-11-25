@@ -25,6 +25,7 @@ Exit codes: `0` success, `1` a problem with the input (fix it using `error.fix`)
 | `skelpro update [path] [--var k=v]... [--dry-run] [--check] --json` | Update a project to the current version of its template, keeping its own changes. `changes` lists each file's `action` (`create`, `update`, `merge`, `conflict`, `delete`, `skip`); `--check` exits 1 if an update is available |
 | `skelpro save <name> <projectPath> [--var k=v]... [--dry-run] --json` | Turn a project into a template |
 | `skelpro init-agents [path] --json` | Add AGENTS.md and .skelpro.json to an existing project |
+| `skelpro install-hooks [path] [--only claude,git,github] [--dry-run] --json` | Run `check` automatically (Claude Code Stop hook, pre-commit, GitHub Actions). Only when the user asks for it: it changes their settings and CI |
 
 `<template>` is a name from `skelpro list`, a path to a template JSON file, or a URL the user gave you.
 

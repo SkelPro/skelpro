@@ -2,7 +2,7 @@
 
 // Must be first: stops with a clear message on Node.js versions SkelPro doesn't support.
 import "./src/utils/require-node";
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import path from "path";
 import { VERSION } from "./src/utils/constant";
 import main from "./src/index";
@@ -24,6 +24,14 @@ import { loadCheckConfig } from "./src/check/config";
 import { formatGithub, formatText } from "./src/check/format";
 import { fixMissingFolders } from "./src/check/fix";
 import { changedPaths, type CheckScope } from "./src/check/scope";
+import {
+  HOOK_KINDS,
+  applyHooks,
+  claudeStopHook,
+  planHooks,
+  type HookKind,
+  type StopHookInput,
+} from "./src/check/hooks";
 import {
   agentStatuses,
   cleanupAgents,
@@ -388,12 +396,14 @@ program
   .option("--fix", "Create missing required folders (never moves, renames or deletes)")
   .option("--staged", "Only report problems in staged files (for pre-commit hooks)")
   .option("--changed", "Only report problems in staged, unstaged and untracked files")
+  .addOption(new Option("--hook <agent>", "Run as an agent hook (claude: a Claude Code Stop hook; see install-hooks)").hideHelp())
   .addHelpText(
     "after",
     examples("skelpro check", "skelpro check --json", "skelpro check --format github", "skelpro check --staged") +
       "\nExit codes: 0 clean, 1 problems found (warnings only with --strict), 2 the check couldn't run.\n",
   )
-  .action((projectPath, opt) => {
+  .action(async (projectPath, opt) => {
+    if (opt.hook !== undefined) return runClaudeHook(opt.hook);
     const format: string = opt.json ? "json" : opt.format;
     return runCommand(
       "check",
@@ -464,6 +474,75 @@ program
       { errorExitCode: 2 },
     );
   });
+
+/**
+ * `skelpro check --hook claude`, run by Claude Code when Claude finishes.
+ * Reads the hook's JSON on stdin; prints a "block" decision when files
+ * Claude changed have errors. Always exits 0: a hook problem must never
+ * get in the way.
+ */
+async function runClaudeHook(agent: string): Promise<void> {
+  if (agent !== "claude") {
+    console.error(`Unknown --hook "${agent}"; the only one is claude.`);
+    return;
+  }
+  let raw = "";
+  if (!process.stdin.isTTY) {
+    for await (const chunk of process.stdin) raw += chunk;
+  }
+  let input: StopHookInput = {};
+  try {
+    input = raw.trim() ? JSON.parse(raw) : {};
+  } catch {
+    // not JSON: treat as no input
+  }
+  const decision = await claudeStopHook(input, process.cwd());
+  if (decision) process.stdout.write(`${JSON.stringify(decision)}\n`);
+}
+
+// ---------------------------------------------------------------- install-hooks
+
+program
+  .command("install-hooks [projectPath]")
+  .description("Run skelpro check automatically: a Claude Code Stop hook, a Git pre-commit hook and a GitHub Actions workflow")
+  .option("--only <kinds>", `Only these, comma-separated: ${HOOK_KINDS.join(", ")}`)
+  .option("--dry-run", "Show what would change without writing anything")
+  .option("--json", JSON_HELP)
+  .addHelpText(
+    "after",
+    examples("skelpro install-hooks", "skelpro install-hooks --dry-run", "skelpro install-hooks --only claude,github") +
+      "\nExisting files are added to (Claude settings, Husky) or left alone with the snippet to add; nothing is overwritten.\n",
+  )
+  .action((projectPath, opt) =>
+    runCommand("install-hooks", Boolean(opt.json), () => {
+      const kinds = opt.only ? String(opt.only).split(",").map((k) => k.trim()) : [...HOOK_KINDS];
+      const unknown = kinds.filter((k) => !(HOOK_KINDS as readonly string[]).includes(k));
+      if (unknown.length) throw new Error(`Unknown --only ${unknown.join(", ")}; use ${HOOK_KINDS.join(", ")}.`);
+
+      const plan = planHooks(projectPath ?? ".", kinds as HookKind[]);
+      if (!opt.dryRun) applyHooks(plan);
+      const changes = plan.changes.map((c) => (c.action === "skip" ? c : { kind: c.kind, path: c.path, action: c.action }));
+      const written = plan.changes.filter((c) => c.action !== "skip");
+      const snippets = plan.changes.filter((c) => c.action === "skip" && c.snippet);
+
+      return {
+        result: { root: plan.root, dryRun: Boolean(opt.dryRun), changes },
+        nextSteps: [
+          ...(opt.dryRun && written.length ? ["Run the same command without --dry-run to write these files."] : []),
+          ...(!opt.dryRun && written.length ? ["Commit the new and changed files so the whole team gets the hooks (.git/hooks stays local)."] : []),
+          ...snippets.map((c) => `Add the snippet shown for ${c.path} yourself`),
+        ],
+        text: () => {
+          console.log(opt.dryRun ? `Dry run in ${rel(plan.root)}, nothing written:` : `Hooks in ${rel(plan.root)}:`);
+          for (const c of plan.changes) {
+            const what = c.action === "skip" ? `skip    ${c.path}  (${c.reason})` : `${c.action.padEnd(7)} ${c.path}`;
+            console.log(`  ${c.kind.padEnd(6)}  ${what}`);
+            if (c.action === "skip" && c.snippet) console.log(c.snippet.replace(/^/gm, "            "));
+          }
+        },
+      };
+    }),
+  );
 
 // ---------------------------------------------------------------- agents
 
