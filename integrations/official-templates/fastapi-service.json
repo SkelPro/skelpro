@@ -1,0 +1,131 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
+  "skelpro": 2,
+  "name": "fastapi-service",
+  "version": "1.0.0",
+  "description": "HTTP API in Python with FastAPI, with routes, services, pytest, Docker and CI",
+  "variables": {
+    "projectName": {
+      "type": "string",
+      "description": "Distribution name",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "description": {
+      "type": "string",
+      "default": "An HTTP API"
+    },
+    "pythonVersion": {
+      "type": "enum",
+      "options": [
+        "3.11",
+        "3.12",
+        "3.13"
+      ],
+      "default": "3.12"
+    },
+    "port": {
+      "type": "number",
+      "default": 8000
+    },
+    "docker": {
+      "type": "boolean",
+      "default": true,
+      "description": "Add a Dockerfile and .dockerignore"
+    },
+    "ci": {
+      "type": "boolean",
+      "default": true,
+      "description": "Add a GitHub Actions workflow (build, test, skelpro check)"
+    },
+    "specs": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add a specs/ folder for spec-driven development (spec, plan and tasks per feature)"
+    }
+  },
+  "files": {
+    "pyproject.toml": "[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n\n[project]\nname = \"{{projectName}}\"\nversion = \"0.1.0\"\ndescription = \"{{description}}\"\nrequires-python = \">={{pythonVersion}}\"\ndependencies = [\n    \"fastapi>=0.115\",\n    \"uvicorn[standard]>=0.30\",\n]\n\n[project.optional-dependencies]\ndev = [\"pytest>=8\", \"httpx>=0.27\"]\n\n[tool.hatch.build.targets.wheel]\npackages = [\"app\"]\n",
+    ".gitignore": "__pycache__/\n*.pyc\n.venv/\n.env\ndist/\n",
+    ".env.example": "# Copy to .env for local settings. Never commit .env.\nAPP_NAME={{projectName}}\nPORT={{port}}\n",
+    "README.md": "# {{projectName}}\n\n{{description}}\n\n```bash\npython -m venv .venv\n. .venv/bin/activate\npip install -e \".[dev]\"\nuvicorn app.main:app --reload --port {{port}}   # http://localhost:{{port}}/health\npytest\n```\n\nSettings come from environment variables; see `.env.example`.\n",
+    "app": {
+      "__init__.py": "",
+      "config.py": "\"\"\"Settings from environment variables (see .env.example).\"\"\"\n\nimport os\n\n\nclass Settings:\n    app_name: str = os.getenv(\"APP_NAME\", \"{{projectName}}\")\n    port: int = int(os.getenv(\"PORT\", \"{{port}}\"))\n\n\nsettings = Settings()\n",
+      "main.py": "from fastapi import FastAPI\n\nfrom app.config import settings\nfrom app.routes import health\n\napp = FastAPI(title=settings.app_name)\napp.include_router(health.router)\n",
+      "routes": {
+        "__init__.py": "",
+        "health.py": "from fastapi import APIRouter\n\nfrom app.services.health import health_status\n\nrouter = APIRouter()\n\n\n@router.get(\"/health\")\ndef health() -> dict[str, str]:\n    return health_status()\n"
+      },
+      "services": {
+        "__init__.py": "",
+        "health.py": "def health_status() -> dict[str, str]:\n    return {\"status\": \"ok\"}\n"
+      }
+    },
+    "tests": {
+      "test_health.py": "from fastapi.testclient import TestClient\n\nfrom app.main import app\n\n\ndef test_health():\n    response = TestClient(app).get(\"/health\")\n    assert response.status_code == 200\n    assert response.json() == {\"status\": \"ok\"}\n"
+    },
+    "Dockerfile": {
+      "$when": "docker",
+      "$content": "FROM python:{{pythonVersion}}-slim\nWORKDIR /app\nCOPY pyproject.toml ./\nCOPY app ./app\nRUN pip install --no-cache-dir .\nUSER nobody\nEXPOSE {{port}}\nCMD [\"uvicorn\", \"app.main:app\", \"--host\", \"0.0.0.0\", \"--port\", \"{{port}}\"]\n"
+    },
+    ".dockerignore": {
+      "$when": "docker",
+      "$content": ".venv\n__pycache__\n.env\n.git\ntests\n"
+    },
+    ".github": {
+      "$when": "ci",
+      "workflows": {
+        "ci.yml": "name: CI\n\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v5\n      - uses: actions/setup-python@v6\n        with:\n          python-version: \"{{pythonVersion}}\"\n      - run: pip install -e \".[dev]\"\n      - run: pytest\n      - name: Check project structure\n        run: npx -y skelpro check --format github\n"
+      }
+    },
+    "specs": {
+      "$when": "specs",
+      "README.md": "# Specs\n\nWrite down what a feature should do before anyone, person or coding agent, builds it.\n\n1. Copy `_template/` to a numbered folder, such as `001-invoice-export/`.\n2. `spec.md`: the problem, who it's for, and how we'll know it works. What, not how.\n3. `plan.md`: how it will be built in this codebase, following `constitution.md`.\n4. `tasks.md`: the plan as small steps, each one testable.\n5. Build it task by task, then run `npx -y skelpro check`.\n\nCoding agents: read `constitution.md` and the feature's `spec.md` and `plan.md` before writing code, and tick off `tasks.md` as you go.\n\nThe shape (one folder per feature with spec.md, plan.md and tasks.md) is the same one GitHub Spec Kit uses.\n",
+      "constitution.md": "# {{projectName}} constitution\n\nThe rules every change follows. Keep it short, and change it deliberately.\n\n## Principles\n\n- Code goes where the project layout in AGENTS.md says; `npx -y skelpro check` must pass.\n- Every feature starts with a spec in specs/ and ships with tests.\n- TODO: add your team's principles (security, performance, accessibility, dependencies...).\n\n## Definition of done\n\n- The spec's acceptance criteria are met.\n- Tests pass and cover the new behaviour.\n- `npx -y skelpro check` reports no errors.\n",
+      "_template": {
+        "spec.md": "# Feature: <name>\n\n## Problem\n\nWhat's wrong or missing today, and for whom.\n\n## What it does\n\nThe behaviour, from the user's point of view. No implementation details.\n\n## Acceptance criteria\n\n- [ ] Given ..., when ..., then ...\n\n## Out of scope\n\n- ...\n",
+        "plan.md": "# Plan: <name>\n\n## Approach\n\nHow it will be built, and which folders it touches (see the layout in AGENTS.md).\n\n## Changes\n\n- New files:\n- Changed files:\n\n## Risks and open questions\n\n- ...\n",
+        "tasks.md": "# Tasks: <name>\n\nSmall steps, in order. Each one ends with its tests passing.\n\n- [ ] 1. ...\n- [ ] 2. ...\n- [ ] Run `npx -y skelpro check` and fix any errors\n"
+      }
+    }
+  },
+  "layout": {
+    "app/routes": {
+      "purpose": "HTTP routes (FastAPI routers), one module per resource",
+      "naming": "snake_case"
+    },
+    "app/services": {
+      "purpose": "Business logic; no HTTP or FastAPI code",
+      "naming": "snake_case"
+    },
+    "tests": {
+      "purpose": "pytest tests, test_<module>.py",
+      "naming": "snake_case",
+      "required": true
+    },
+    "specs": {
+      "purpose": "Specs, one folder per feature: read its spec.md and plan.md before writing code",
+      "$when": "specs"
+    }
+  },
+  "rules": [
+    {
+      "id": "service-tests",
+      "match": "app/services/*.py",
+      "expect": "tests/test_*.py",
+      "severity": "info"
+    },
+    {
+      "id": "services-no-http",
+      "from": "app/services/**",
+      "mustNotImport": "app/routes/**",
+      "fix": "services hold business logic only; keep HTTP handling in app/routes/ and call the service from there"
+    }
+  ],
+  "agents": {
+    "instructions": "Use a virtual environment and `pip install -e \".[dev]\"`. Run `pytest` before finishing. Keep HTTP handling in app/routes and business logic in app/services. Read settings through app/config.py.",
+    "pointerFiles": [
+      "CLAUDE.md"
+    ]
+  }
+}

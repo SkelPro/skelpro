@@ -134,6 +134,11 @@ describe("expected companions", () => {
     expect(runChecks(c, project("src/a/b.ts"))[0].message).toBe("has no tests/a/b.test.ts");
   });
 
+  it("never asks for a test of Python's __init__.py or __main__.py", () => {
+    const c = cfg({ rules: [{ id: "py", match: "app/*.py", expect: "tests/test_*.py", severity: "warn" }] });
+    expect(ids(c, project("app/__init__.py", "app/__main__.py", "app/core.py"))).toEqual(["py:app/core.py"]);
+  });
+
   it("refuses globs it can't map", () => {
     expect(() => companionMapping({ id: "x", match: "src/**/*.{ts,js}", expect: "src/**/*.test.ts" })).toThrow(
       /exactly one \*/,

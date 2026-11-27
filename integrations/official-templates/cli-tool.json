@@ -2,14 +2,14 @@
   "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
   "skelpro": 2,
   "name": "cli-tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Command-line tool in TypeScript on Node.js, ready to publish to npm",
   "variables": {
     "projectName": { "type": "string", "description": "npm package and command name", "pattern": "^[a-z0-9][a-z0-9-]*$" },
     "description": { "type": "string", "default": "A command-line tool" }
   },
   "files": {
-    "package.json": "{\n  \"name\": \"{{projectName}}\",\n  \"version\": \"0.1.0\",\n  \"description\": \"{{description}}\",\n  \"type\": \"module\",\n  \"bin\": { \"{{projectName}}\": \"dist/cli.js\" },\n  \"files\": [\"dist\"],\n  \"scripts\": {\n    \"build\": \"tsc\",\n    \"test\": \"node --test dist/\"\n  },\n  \"devDependencies\": {\n    \"@types/node\": \"^22.0.0\",\n    \"typescript\": \"^5.6.0\"\n  }\n}\n",
+    "package.json": "{\n  \"name\": \"{{projectName}}\",\n  \"version\": \"0.1.0\",\n  \"description\": \"{{description}}\",\n  \"type\": \"module\",\n  \"bin\": { \"{{projectName}}\": \"dist/cli.js\" },\n  \"files\": [\"dist\"],\n  \"scripts\": {\n    \"build\": \"tsc\",\n    \"test\": \"node --test \\\"dist/**/*.test.js\\\"\"\n  },\n  \"devDependencies\": {\n    \"@types/node\": \"^22.0.0\",\n    \"typescript\": \"^5.6.0\"\n  }\n}\n",
     "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"strict\": true,\n    \"outDir\": \"dist\",\n    \"rootDir\": \"src\"\n  },\n  \"include\": [\"src\"]\n}\n",
     ".gitignore": "node_modules/\ndist/\n",
     "README.md": "# {{projectName}}\n\n{{description}}\n\n```bash\nnpm install\nnpm run build\nnode dist/cli.js --help\n```\n",

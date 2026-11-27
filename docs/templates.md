@@ -274,6 +274,8 @@ Rules describe structure that [`skelpro check`](#checking-a-project-skelpro-chec
 
 Every rule needs a kebab-case `id`. `severity` is `error`, `warn` or `info`; it defaults to `error` for forbid and import rules and `warn` for the others.
 
+For an expected-companion rule, the file names in `match` and `expect` must each contain exactly one `*` (`*.ts` and `*.test.ts`), so SkelPro can work out each file's companion. The folders map by their fixed prefix: with `src/**/*.ts` and `tests/**/*.test.ts`, `src/a/b.ts` should have `tests/a/b.test.ts`. Python's `__init__.py` and `__main__.py` never need a companion.
+
 **Import boundaries** keep a project's layers apart, which is where coding agents most often take shortcuts (a route that queries the database directly, a service that imports HTTP code):
 
 ```json
@@ -295,7 +297,7 @@ error  src/routes/users.ts  imports src/db/client.ts (line 2): call a function i
 - It reads JavaScript and TypeScript (`import`, `export … from`, `require()`, `import()`) and Python (`import`, `from … import`), ignoring comments. Other files are skipped, as are files over 1 MB.
 - Relative imports are resolved like Node and TypeScript do (`../db/client` finds `client.ts` or `client/index.ts`; `./x.js` finds `x.ts`). Python modules are looked up from the project root and from `src/`.
 - Imports of packages (`react`, `os`) never match. Path aliases such as `@/db` aren't resolved yet, so use relative imports for code a rule needs to see.
-- It's a quick text scan, not a compiler, so unusual syntax can slip through. Treat it as a guard rail, not a proof. For an expected-companion rule, the file names in `match` and `expect` must each contain exactly one `*` (`*.ts` and `*.test.ts`), so SkelPro can work out each file's companion. The folders map by their fixed prefix: with `src/**/*.ts` and `tests/**/*.test.ts`, `src/a/b.ts` should have `tests/a/b.test.ts`.
+- It's a quick text scan, not a compiler, so unusual syntax can slip through. Treat it as a guard rail, not a proof.
 
 ### `agents`
 

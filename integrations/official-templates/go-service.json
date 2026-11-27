@@ -1,0 +1,126 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
+  "skelpro": 2,
+  "name": "go-service",
+  "version": "1.0.0",
+  "description": "HTTP service in Go using only the standard library, with handlers, services, tests, Docker and CI",
+  "variables": {
+    "projectName": {
+      "type": "string",
+      "description": "Service name, the last part of the module path",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "description": {
+      "type": "string",
+      "default": "An HTTP service"
+    },
+    "modulePrefix": {
+      "type": "string",
+      "default": "example.com",
+      "description": "Module path prefix: the module is <modulePrefix>/<projectName>, such as github.com/acme"
+    },
+    "goVersion": {
+      "type": "enum",
+      "options": [
+        "1.24",
+        "1.25",
+        "1.26"
+      ],
+      "default": "1.25"
+    },
+    "port": {
+      "type": "number",
+      "default": 8080
+    },
+    "docker": {
+      "type": "boolean",
+      "default": true,
+      "description": "Add a Dockerfile and .dockerignore"
+    },
+    "ci": {
+      "type": "boolean",
+      "default": true,
+      "description": "Add a GitHub Actions workflow (build, test, skelpro check)"
+    },
+    "specs": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add a specs/ folder for spec-driven development (spec, plan and tasks per feature)"
+    }
+  },
+  "files": {
+    "go.mod": "module {{modulePrefix}}/{{projectName}}\n\ngo {{goVersion}}\n",
+    ".gitignore": "/bin/\n.env\n",
+    ".env.example": "# Copy to .env for local settings. Never commit .env.\nPORT={{port}}\n",
+    "README.md": "# {{projectName}}\n\n{{description}}\n\n```bash\ngo run ./cmd/server   # http://localhost:{{port}}/health\ngo test ./...\n```\n\nSettings come from environment variables; see `.env.example`.\n",
+    "cmd": {
+      "server": {
+        "main.go": "package main\n\nimport (\n\t\"log\"\n\t\"net/http\"\n\t\"os\"\n\n\t\"{{modulePrefix}}/{{projectName}}/internal/handlers\"\n)\n\nfunc main() {\n\tport := os.Getenv(\"PORT\")\n\tif port == \"\" {\n\t\tport = \"{{port}}\"\n\t}\n\n\tmux := http.NewServeMux()\n\thandlers.Register(mux)\n\n\tlog.Printf(\"{{projectName}} listening on http://localhost:%s\", port)\n\tlog.Fatal(http.ListenAndServe(\":\"+port, mux))\n}\n"
+      }
+    },
+    "internal": {
+      "handlers": {
+        "health.go": "// Package handlers is the HTTP layer: it decodes requests, calls services and encodes responses.\npackage handlers\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\n\t\"{{modulePrefix}}/{{projectName}}/internal/service\"\n)\n\n// Register adds every route to mux.\nfunc Register(mux *http.ServeMux) {\n\tmux.HandleFunc(\"GET /health\", health)\n}\n\nfunc health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\t_ = json.NewEncoder(w).Encode(service.Health())\n}\n"
+      },
+      "service": {
+        "health.go": "// Package service holds the business logic. It has no HTTP code.\npackage service\n\n// Health reports whether the service is up.\nfunc Health() map[string]string {\n\treturn map[string]string{\"status\": \"ok\"}\n}\n",
+        "health_test.go": "package service\n\nimport \"testing\"\n\nfunc TestHealth(t *testing.T) {\n\tif got := Health()[\"status\"]; got != \"ok\" {\n\t\tt.Fatalf(\"status = %q, want ok\", got)\n\t}\n}\n"
+      }
+    },
+    "Dockerfile": {
+      "$when": "docker",
+      "$content": "# Build\nFROM golang:{{goVersion}}-alpine AS build\nWORKDIR /src\nCOPY go.mod ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /bin/server ./cmd/server\n\n# Run\nFROM gcr.io/distroless/static-debian12\nCOPY --from=build /bin/server /server\nUSER nonroot:nonroot\nEXPOSE {{port}}\nENTRYPOINT [\"/server\"]\n"
+    },
+    ".dockerignore": {
+      "$when": "docker",
+      "$content": "bin\n.env\n.git\n"
+    },
+    ".github": {
+      "$when": "ci",
+      "workflows": {
+        "ci.yml": "name: CI\n\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v5\n      - uses: actions/setup-go@v6\n        with:\n          go-version-file: go.mod\n      - run: go vet ./...\n      - run: go test ./...\n      - name: Check project structure\n        run: npx -y skelpro check --format github\n"
+      }
+    },
+    "specs": {
+      "$when": "specs",
+      "README.md": "# Specs\n\nWrite down what a feature should do before anyone, person or coding agent, builds it.\n\n1. Copy `_template/` to a numbered folder, such as `001-invoice-export/`.\n2. `spec.md`: the problem, who it's for, and how we'll know it works. What, not how.\n3. `plan.md`: how it will be built in this codebase, following `constitution.md`.\n4. `tasks.md`: the plan as small steps, each one testable.\n5. Build it task by task, then run `npx -y skelpro check`.\n\nCoding agents: read `constitution.md` and the feature's `spec.md` and `plan.md` before writing code, and tick off `tasks.md` as you go.\n\nThe shape (one folder per feature with spec.md, plan.md and tasks.md) is the same one GitHub Spec Kit uses.\n",
+      "constitution.md": "# {{projectName}} constitution\n\nThe rules every change follows. Keep it short, and change it deliberately.\n\n## Principles\n\n- Code goes where the project layout in AGENTS.md says; `npx -y skelpro check` must pass.\n- Every feature starts with a spec in specs/ and ships with tests.\n- TODO: add your team's principles (security, performance, accessibility, dependencies...).\n\n## Definition of done\n\n- The spec's acceptance criteria are met.\n- Tests pass and cover the new behaviour.\n- `npx -y skelpro check` reports no errors.\n",
+      "_template": {
+        "spec.md": "# Feature: <name>\n\n## Problem\n\nWhat's wrong or missing today, and for whom.\n\n## What it does\n\nThe behaviour, from the user's point of view. No implementation details.\n\n## Acceptance criteria\n\n- [ ] Given ..., when ..., then ...\n\n## Out of scope\n\n- ...\n",
+        "plan.md": "# Plan: <name>\n\n## Approach\n\nHow it will be built, and which folders it touches (see the layout in AGENTS.md).\n\n## Changes\n\n- New files:\n- Changed files:\n\n## Risks and open questions\n\n- ...\n",
+        "tasks.md": "# Tasks: <name>\n\nSmall steps, in order. Each one ends with its tests passing.\n\n- [ ] 1. ...\n- [ ] 2. ...\n- [ ] Run `npx -y skelpro check` and fix any errors\n"
+      }
+    }
+  },
+  "layout": {
+    "cmd": {
+      "purpose": "Entry points, one folder per binary; keep them thin"
+    },
+    "internal/handlers": {
+      "purpose": "HTTP handlers: decode requests, call services, encode responses",
+      "naming": "snake_case"
+    },
+    "internal/service": {
+      "purpose": "Business logic; no HTTP code",
+      "naming": "snake_case"
+    },
+    "specs": {
+      "purpose": "Specs, one folder per feature: read its spec.md and plan.md before writing code",
+      "$when": "specs"
+    }
+  },
+  "rules": [
+    {
+      "id": "service-tests",
+      "match": "internal/service/*.go",
+      "expect": "internal/service/*_test.go",
+      "severity": "warn"
+    }
+  ],
+  "agents": {
+    "instructions": "Run `go vet ./... && go test ./...` before finishing. Keep HTTP code in internal/handlers and business logic in internal/service; internal/service must not import internal/handlers. Use only the standard library unless the team agrees on a dependency.",
+    "pointerFiles": [
+      "CLAUDE.md"
+    ]
+  }
+}

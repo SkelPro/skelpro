@@ -372,7 +372,7 @@ claude plugin marketplace add SkelPro/skelpro-plugin
 claude plugin install skelpro@skelpro
 ```
 
-**Official templates.** Tested, agent-ready starters (`node-api`, `cli-tool`, `python-package`, `feature-module`) live in [integrations/official-templates](integrations/official-templates), to publish as `SkelPro/templates`.
+**Official templates.** Tested, agent-ready starters (`node-api`, `fastapi-service`, `go-service`, `cli-tool`, `python-package`, `feature-module`) live in [integrations/official-templates](integrations/official-templates), to publish as `SkelPro/templates`. The service templates come with a Dockerfile, CI that runs `skelpro check`, and, with `--var specs=true`, a `specs/` folder for spec-driven development.
 
 **Measuring it.** [evals/agent-adoption](evals/agent-adoption) gives Claude Code and Codex real prompts that don't mention SkelPro and records whether they use it (`npm run eval:agents -- --agent claude`).
 

@@ -336,6 +336,8 @@ export function runChecks(config: CheckConfig, project: ProjectPaths): Finding[]
       const mapping = companionMapping(rule);
       for (const file of project.files) {
         if (!minimatch(file, rule.match, GLOB) || minimatch(file, rule.expect, GLOB)) continue;
+        // Python's __init__.py and __main__.py are package plumbing, not modules that need their own test.
+        if (/^__\w+__\.py$/.test(file.slice(file.lastIndexOf("/") + 1))) continue;
         const companion = companionFor(file, mapping);
         if (companion && !fileSet.has(companion)) {
           const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);
