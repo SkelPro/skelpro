@@ -1,5 +1,6 @@
 ---
 name: skelpro
+license: Apache-2.0
 description: Create new projects, services, packages or feature modules from the team's SkelPro templates, update projects to their template's latest version, and check that a project follows its template's structure. Use whenever the user asks to start, scaffold, bootstrap, set up or create a new project, app, API, service, package, library or module, instead of writing boilerplate files by hand, or to update a project to its template. Also use before finishing work in a project that has a .skelpro.json file. Not for editing, explaining or fixing existing code.
 ---
 

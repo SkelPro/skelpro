@@ -46,6 +46,9 @@
     "ai-agents",
     "claude-code",
     "codex",
+    "gemini-cli",
+    "cursor",
+    "github-copilot",
     "agents-md"
   ],
   "license": "Apache-2.0",

@@ -5,7 +5,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { installSkill, projectSkillTree, skillFiles } from "../src/skill/install";
+import { SKILL_AGENTS, installSkill, parseSkillAgents, projectSkillTree, skillFiles } from "../src/skill/install";
 import { runCli } from "./helpers/run-cli";
 
 const execFileP = promisify(execFile);
@@ -115,6 +115,25 @@ describe("installSkill", () => {
     expect(fs.existsSync(path.join(home, ".claude"))).toBe(false);
   });
 
+  it("installs where each agent looks, sharing .agents/skills between Codex and Gemini CLI", () => {
+    const results = installSkill({ cwd: work, agents: [...SKILL_AGENTS] });
+    expect(results.map((r) => [r.agent, r.sharedWith, path.relative(work, r.path).split(path.sep).join("/"), r.action])).toEqual([
+      ["claude", undefined, ".claude/skills/skelpro", "created"],
+      ["codex", ["gemini"], ".agents/skills/skelpro", "created"],
+      ["cursor", undefined, ".cursor/skills/skelpro", "created"],
+      ["copilot", undefined, ".github/skills/skelpro", "created"],
+    ]);
+    const personal = installSkill({ global: true, home, agents: ["copilot", "cursor"], dryRun: true });
+    expect(personal.map((r) => r.path)).toEqual([path.join(home, ".copilot", "skills", "skelpro"), path.join(home, ".cursor", "skills", "skelpro")]);
+  });
+
+  it("parseSkillAgents accepts names, comma lists and all", () => {
+    expect(parseSkillAgents([])).toEqual([]);
+    expect(parseSkillAgents(["claude,codex", "claude"])).toEqual(["claude", "codex"]);
+    expect(parseSkillAgents(["all"])).toEqual(SKILL_AGENTS);
+    expect(() => parseSkillAgents(["vim"])).toThrow(/Unknown --agent vim/);
+  });
+
   it("projectSkillTree puts the same files under both agents' folders", () => {
     expect(Object.keys(projectSkillTree()).sort()).toEqual([
       ".agents/skills/skelpro/SKILL.md",
@@ -159,9 +178,15 @@ describe("the skill in projects (CLI)", { timeout: 120_000 }, () => {
     expect(r.status, r.stderr).toBe(0);
     expect(JSON.parse(r.stdout)).toMatchObject({ ok: true, command: "install-skill", result: { skills: [{ agent: "claude", action: "created" }] } });
 
-    const bad = await runCli(work, ["install-skill", "--agent", "gemini", "--json"]);
+    const bad = await runCli(work, ["install-skill", "--agent", "windsurf", "--json"]);
     expect(bad.status).toBe(1);
-    expect(JSON.parse(bad.stdout).error.message).toMatch(/use claude or codex/);
+    expect(JSON.parse(bad.stdout).error.message).toMatch(/Unknown --agent windsurf; use claude, codex, gemini, cursor, copilot or all/);
+  });
+
+  it("install-skill --agent all, comma lists and repeats", async () => {
+    const r = await runCli(work, ["install-skill", "--agent", "copilot,cursor", "--agent", "gemini", "--dry-run", "--json"]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout).result.skills.map((s: { agent: string }) => s.agent)).toEqual(["copilot", "cursor", "gemini"]);
   });
 });
 

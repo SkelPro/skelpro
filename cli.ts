@@ -45,7 +45,7 @@ import { listTemplates, loadTemplate } from "./src/core/catalog";
 import { scaffoldProject } from "./src/core/scaffold";
 import { SkelproError } from "./src/core/errors";
 import installDeps from "./src/hooks/installDeps";
-import { SKILL_AGENTS, installSkill, type SkillAgent } from "./src/skill/install";
+import { SKILL_AGENTS, installSkill, parseSkillAgents } from "./src/skill/install";
 
 // News and Updates...
 import logUpdates, { updatesDisabled } from "./src/hooks/logUpdates";
@@ -716,26 +716,30 @@ program
 
 program
   .command("install-skill")
-  .description("Install the SkelPro Agent Skill so Claude Code and Codex know when to use SkelPro")
-  .option("-g, --global", "Install in your personal folders (~/.claude/skills, ~/.agents/skills) for all projects")
-  .option("--agent <agent>", "Only one agent: claude or codex")
+  .description("Install the SkelPro Agent Skill so coding agents (Claude Code, Codex, Gemini CLI, Cursor, Copilot) know when to use SkelPro")
+  .option("-g, --global", "Install in your personal folders (~/.claude/skills, ~/.agents/skills...) for all projects")
+  .option(
+    "--agent <agents>",
+    `Which agents (repeatable or comma-separated): ${SKILL_AGENTS.join(", ")} or all. Default: claude,codex, which Gemini CLI and Cursor read too`,
+    collect,
+    [],
+  )
   .option("-f, --force", "Replace a copy you edited, or a skill named skelpro that SkelPro didn't install")
   .option("--dry-run", "Show what would change without writing anything")
   .option("--json", JSON_HELP)
   .addHelpText(
     "after",
-    examples("skelpro install-skill", "skelpro install-skill --global", "skelpro install-skill --agent codex") +
-      "\nProject installs go to .claude/skills/skelpro/ and .agents/skills/skelpro/ at the repository root; commit them to share with the team.\n" +
+    examples("skelpro install-skill", "skelpro install-skill --global", "skelpro install-skill --agent copilot", "skelpro install-skill --agent all") +
+      "\nProject installs go to .claude/skills/skelpro/ and .agents/skills/skelpro/ at the repository root (plus .cursor/skills or\n" +
+      ".github/skills for --agent cursor or copilot); commit them to share with the team.\n" +
       "An installed copy is only replaced when it's unchanged since SkelPro wrote it, unless you pass --force.\n",
   )
   .action((opt) =>
     runCommand("install-skill", Boolean(opt.json), () => {
-      if (opt.agent !== undefined && !SKILL_AGENTS.includes(opt.agent)) {
-        throw new Error(`Unknown --agent "${opt.agent}"; use claude or codex.`);
-      }
+      const agents = parseSkillAgents(opt.agent);
       const results = installSkill({
         global: Boolean(opt.global),
-        agents: opt.agent ? [opt.agent as SkillAgent] : undefined,
+        agents: agents.length ? agents : undefined,
         force: Boolean(opt.force),
         dryRun: Boolean(opt.dryRun),
       });
@@ -746,11 +750,12 @@ program
         nextSteps:
           opt.global || opt.dryRun
             ? []
-            : ["Commit .claude/skills/skelpro and .agents/skills/skelpro so everyone's agents get the skill"],
+            : [`Commit ${results.map((r) => rel(r.path)).join(", ")} so everyone's agents get the skill`],
         text: () => {
           if (opt.dryRun) console.log("Dry run, nothing written:");
           for (const r of results) {
-            console.log(`  ${r.action.padEnd(9)} ${r.agent.padEnd(6)} ${r.path}${r.reason ? ` (${r.reason})` : ""}`);
+            const who = [r.agent, ...(r.sharedWith ?? [])].join("+");
+            console.log(`  ${r.action.padEnd(9)} ${who.padEnd(12)} ${r.path}${r.reason ? ` (${r.reason})` : ""}`);
           }
         },
       };

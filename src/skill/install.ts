@@ -3,9 +3,15 @@
  * teaches coding agents when and how to use SkelPro. It ships inside the npm
  * package (skills/skelpro/), so its instructions always match the CLI.
  *
- * Where agents look for skills:
- *   Claude Code  .claude/skills/<name>/SKILL.md   (project)  ~/.claude/skills/<name>/  (personal)
- *   Codex        .agents/skills/<name>/SKILL.md   (project)  ~/.agents/skills/<name>/  (personal)
+ * Where agents look for skills (project folder, then personal folder):
+ *   Claude Code     .claude/skills/<name>/   ~/.claude/skills/<name>/
+ *   Codex           .agents/skills/<name>/   ~/.agents/skills/<name>/
+ *   Gemini CLI      .agents/skills/<name>/   ~/.agents/skills/<name>/   (aliases of .gemini/skills)
+ *   Cursor          .cursor/skills/<name>/   ~/.cursor/skills/<name>/   (also reads .claude/skills)
+ *   GitHub Copilot  .github/skills/<name>/   ~/.copilot/skills/<name>/
+ *
+ * The default (claude + codex) already reaches Claude Code, Codex, Gemini
+ * CLI and Cursor; Copilot is opt-in because it writes into .github/.
  *
  * Installed copies carry a marker with a hash of their contents. SkelPro only
  * replaces a copy that is unchanged since it wrote it; an edited copy, or
@@ -19,8 +25,29 @@ import { git } from "../utils/git";
 import { VERSION, packageRoot } from "../utils/constant";
 
 export const SKILL_NAME = "skelpro";
-export type SkillAgent = "claude" | "codex";
-export const SKILL_AGENTS: SkillAgent[] = ["claude", "codex"];
+export type SkillAgent = "claude" | "codex" | "gemini" | "cursor" | "copilot";
+/** Every agent `--agent` accepts. */
+export const SKILL_AGENTS: SkillAgent[] = ["claude", "codex", "gemini", "cursor", "copilot"];
+/** What gets installed when no agent is named. */
+export const DEFAULT_SKILL_AGENTS: SkillAgent[] = ["claude", "codex"];
+
+/** Each agent's skills folder, relative to the project root and to the home folder. */
+const SKILL_ROOTS: Record<SkillAgent, { project: string; personal: string }> = {
+  claude: { project: ".claude/skills", personal: ".claude/skills" },
+  codex: { project: ".agents/skills", personal: ".agents/skills" },
+  gemini: { project: ".agents/skills", personal: ".agents/skills" },
+  cursor: { project: ".cursor/skills", personal: ".cursor/skills" },
+  copilot: { project: ".github/skills", personal: ".copilot/skills" },
+};
+
+/** Parses --agent values: names, comma lists, or "all". */
+export function parseSkillAgents(values: string[]): SkillAgent[] {
+  const names = values.flatMap((v) => v.split(",")).map((v) => v.trim()).filter(Boolean);
+  if (names.includes("all")) return [...SKILL_AGENTS];
+  const unknown = names.filter((n) => !(SKILL_AGENTS as string[]).includes(n));
+  if (unknown.length) throw new Error(`Unknown --agent ${unknown.join(", ")}; use ${SKILL_AGENTS.join(", ")} or all.`);
+  return [...new Set(names)] as SkillAgent[];
+}
 
 const MARKER = /^<!-- skelpro-skill (\S+) sha256:([0-9a-f]{64}) -->\r?\n/m;
 
@@ -68,11 +95,11 @@ export function skillFiles(): Record<string, string> {
 }
 
 /** The skill files under each agent's project folder, for adding to a scaffolded tree. */
-export function projectSkillTree(agents: SkillAgent[] = SKILL_AGENTS): Record<string, string> {
+export function projectSkillTree(agents: SkillAgent[] = DEFAULT_SKILL_AGENTS): Record<string, string> {
   const files = skillFiles();
   const out: Record<string, string> = {};
   for (const agent of agents) {
-    const base = agent === "claude" ? `.claude/skills/${SKILL_NAME}` : `.agents/skills/${SKILL_NAME}`;
+    const base = `${SKILL_ROOTS[agent].project}/${SKILL_NAME}`;
     for (const [rel, content] of Object.entries(files)) out[`${base}/${rel}`] = content;
   }
   return out;
@@ -82,6 +109,8 @@ export type InstallAction = "created" | "updated" | "unchanged" | "skipped";
 
 export interface InstallResultEntry {
   agent: SkillAgent;
+  /** Other requested agents that read the same folder (codex and gemini share .agents/skills). */
+  sharedWith?: SkillAgent[];
   path: string;
   action: InstallAction;
   reason?: string;
@@ -108,10 +137,9 @@ function projectRoot(cwd: string): string {
   }
 }
 
-export function skillDir(agent: SkillAgent, base: string): string {
-  return agent === "claude"
-    ? path.join(base, ".claude", "skills", SKILL_NAME)
-    : path.join(base, ".agents", "skills", SKILL_NAME);
+export function skillDir(agent: SkillAgent, base: string, global = false): string {
+  const root = SKILL_ROOTS[agent][global ? "personal" : "project"];
+  return path.join(base, ...root.split("/"), SKILL_NAME);
 }
 
 /** What an existing SKILL.md is: ours and untouched, ours but edited, or not ours. */
@@ -140,8 +168,14 @@ export function installSkill(options: InstallOptions = {}): InstallResultEntry[]
   const files = skillFiles();
   const results: InstallResultEntry[] = [];
 
-  for (const agent of options.agents ?? SKILL_AGENTS) {
-    const dir = skillDir(agent, base);
+  // Agents that share a folder (codex and gemini) get one install, reported once.
+  const byDir = new Map<string, SkillAgent[]>();
+  for (const agent of options.agents ?? DEFAULT_SKILL_AGENTS) {
+    const dir = skillDir(agent, base, options.global);
+    byDir.set(dir, [...(byDir.get(dir) ?? []), agent]);
+  }
+
+  for (const [dir, [agent, ...sharedWith]] of byDir) {
     const { state } = existingState(dir);
 
     let action: InstallAction;
@@ -169,7 +203,7 @@ export function installSkill(options: InstallOptions = {}): InstallResultEntry[]
         fs.writeFileSync(target, content);
       }
     }
-    results.push({ agent, path: dir, action, ...(reason ? { reason } : {}) });
+    results.push({ agent, ...(sharedWith.length ? { sharedWith } : {}), path: dir, action, ...(reason ? { reason } : {}) });
   }
   return results;
 }

@@ -2,7 +2,7 @@
 
 SkelPro helps developers create consistent project structures quickly using reusable templates.
 
-**Your AI coding agent builds new projects and modules from your team's templates instead of improvising, and checks its own work.** Install the skill once (`npx skelpro install-skill --global`), then ask Claude Code or Codex for "a new API service" as usual.
+**Your AI coding agent builds new projects and modules from your team's templates instead of improvising, and checks its own work.** Install the skill once (`npx skelpro install-skill --global`, plus `--agent copilot` for GitHub Copilot), then ask Claude Code, Codex, Gemini CLI, Cursor or Copilot for "a new API service" as usual.
 
 ## Sentencified Overview
 
@@ -101,7 +101,7 @@ SkelPro displays available actions and guides users through common workflows.
 | `skelpro update [path]` | Update a project to its template's latest version, keeping your changes |
 | `skelpro install-hooks [path]` | Run `check` automatically: a Claude Code Stop hook, a pre-commit hook and a GitHub Actions workflow |
 | `skelpro mcp` | Start the MCP server for coding agents |
-| `skelpro install-skill` | Install the Agent Skill so Claude Code and Codex know when to use SkelPro |
+| `skelpro install-skill` | Install the Agent Skill so coding agents (Claude Code, Codex, Gemini CLI, Cursor, Copilot) know when to use SkelPro |
 | `skelpro agents spawn\|list\|cleanup` | Isolated Git worktrees for coding agents, one per task |
 | `skelpro cleanup <repoPath> <worktreePath>` | Remove a worktree made by `create --worktree` (deprecated) |
 | `skelpro --help` | Display available commands |
@@ -218,8 +218,8 @@ SkelPro displays available actions and guides users through common workflows.
 
 | Option | Description |
 |--------|-------------|
-| `-g, --global` | Install in `~/.claude/skills` and `~/.agents/skills`, for all your projects |
-| `--agent <agent>` | Only `claude` or `codex` |
+| `-g, --global` | Install in your personal folders (`~/.claude/skills`, `~/.agents/skills`...), for all your projects |
+| `--agent <agents>` | `claude`, `codex`, `gemini`, `cursor`, `copilot` or `all`; repeatable or comma-separated. Default: `claude,codex`, which Gemini CLI and Cursor read too |
 | `-f, --force` | Replace a copy you edited, or a `skelpro` skill SkelPro didn't install |
 | `--dry-run` | Show what would change without writing anything |
 
@@ -338,16 +338,17 @@ Every new project keeps a copy of its template in `.skelpro/base-template.json` 
 
 ## Use With AI Agents
 
-Coding agents such as Claude Code and Codex can use SkelPro instead of improvising boilerplate: one command produces the team's exact project layout. Three pieces make that happen.
+Coding agents such as Claude Code, Codex, Gemini CLI, Cursor and GitHub Copilot can use SkelPro instead of improvising boilerplate: one command produces the team's exact project layout. Three pieces make that happen.
 
 **1. The Agent Skill tells agents when to use SkelPro.** Agents read a skill's description at the start of every session and load the rest when a task matches ("start a new API", "add a service"). Install it once per project, and commit it:
 
 ```bash
-npx skelpro install-skill            # .claude/skills/skelpro (Claude Code) and .agents/skills/skelpro (Codex)
-npx skelpro install-skill --global   # your personal folders, for every project
+npx skelpro install-skill                  # .claude/skills and .agents/skills: Claude Code, Codex, Gemini CLI, Cursor
+npx skelpro install-skill --agent copilot  # also .github/skills, for GitHub Copilot
+npx skelpro install-skill --global         # your personal folders, for every project
 ```
 
-Projects created from v2 templates, and `skelpro init-agents`, include the skill automatically (`--no-skill` to opt out). The skill ships inside the npm package, so it always matches the CLI version, and SkelPro never overwrites a copy you've edited.
+Projects created from v2 templates, and `skelpro init-agents`, include the skill automatically (`--no-skill` to opt out). The skill is instructions only (two Markdown files, no scripts), ships inside the npm package so it always matches the CLI version, and is never overwritten once you've edited it. See [which folder each agent reads, and why the skill is safe to install](docs/mcp.md#the-agent-skill).
 
 **2. AGENTS.md and CLAUDE.md tell agents in every project.** Generated `AGENTS.md` files end with a short "Creating new code" section: use SkelPro for new projects and modules, and run `npx -y skelpro check` before finishing. Codex reads `AGENTS.md`; the generated `CLAUDE.md` imports it (`@AGENTS.md`) for Claude Code. Because these files and the skill are committed with the project, everyone who clones it gets the same behaviour from their agent, without installing anything.
 
