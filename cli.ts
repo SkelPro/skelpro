@@ -288,6 +288,7 @@ program
   .option("--exclude <glob>", "Also skip paths matching this glob (repeatable)", collect, [])
   .option("--var <name=value>", "Replace this value with {{name}} to make a v2 template (repeatable)", collect, [])
   .option("--description <text>", "Description for a v2 template")
+  .option("--infer-layout", "Make an agent-ready v2 template: layout and rules from .skelpro.json, or inferred from the folders")
   .option("--dry-run", "Show what would be saved, without writing the template")
   .option("-f, --force", "Replace an existing template file")
   .option("--json", JSON_HELP)
@@ -296,6 +297,7 @@ program
     examples(
       "skelpro save node-api ./my-api",
       "skelpro save node-api ./my-api --var projectName=my-api --var port=3000",
+      "skelpro save node-api ./my-api --infer-layout --var projectName=my-api",
       "skelpro save .skelpro/templates/node-api ./my-api --dry-run --json",
     ),
   )
@@ -310,6 +312,7 @@ program
         description: opt.description,
         dryRun: Boolean(opt.dryRun),
         force: Boolean(opt.force),
+        inferLayout: Boolean(opt.inferLayout),
       });
       const { result } = outcome;
       return {
@@ -317,7 +320,11 @@ program
         warnings: outcome.warnings,
         nextSteps: result.dryRun
           ? ["Run the same command without --dry-run to save the template."]
-          : [`skelpro info ${rel(result.templatePath)} to check it`, "Commit the template so the team can use it"],
+          : [
+              ...(result.layout?.todo.length ? [`Replace the TODO purposes in the "layout" of ${rel(result.templatePath)}`] : []),
+              `skelpro info ${rel(result.templatePath)} to check it`,
+              "Commit the template so the team can use it",
+            ],
         text: () => printSave({ result, warnings: [] }),
       };
     }),

@@ -336,17 +336,24 @@ export function createServer(options: ServerOptions): McpServer {
           .record(z.string(), z.string())
           .optional()
           .describe('Values to turn into placeholders, e.g. {"projectName": "my-api", "port": "3000"}.'),
-        description: z.string().optional().describe("What the template creates (needs variables)."),
+        description: z.string().optional().describe("What the template creates (needs variables or inferLayout)."),
+        inferLayout: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "Make an agent-ready template: the layout and rules from the project's .skelpro.json, or a layout inferred from its folders (with TODO purposes to fill in). Files SkelPro generates are left out.",
+          ),
         include: z.array(z.string()).optional().describe("Globs to keep even if they'd be skipped."),
         exclude: z.array(z.string()).optional().describe("Extra globs to skip."),
         overwrite: z.boolean().optional().default(false).describe("Replace an existing template with this name."),
       },
     },
-    async ({ sourceDir, name, variables, description, include, exclude, overwrite }) =>
+    async ({ sourceDir, name, variables, description, include, exclude, overwrite, inferLayout }) =>
       guard(async () => {
         const source = assertInsideRoots(path.resolve(cwd, sourceDir), roots, "sourceDir");
-        if (description && !(variables && Object.keys(variables).length)) {
-          throw new SkelproError("invalid_input", "description only applies with variables (a v2 template).");
+        if (description && !(variables && Object.keys(variables).length) && !inferLayout) {
+          throw new SkelproError("invalid_input", "description only applies with variables or inferLayout (a v2 template).");
         }
         const nearest = findRepoTemplatesDir(cwd);
         const outDir = nearest ?? path.join(cwd, ".skelpro", "templates");
@@ -362,13 +369,16 @@ export function createServer(options: ServerOptions): McpServer {
           exclude,
           overwrite: overwrite ?? false,
           limits: context().limits,
+          inferLayout: inferLayout ?? false,
         });
         return {
           ...result,
           templatePath: path.relative(cwd, result.templatePath),
-          nextStep: result.replacements
-            ? "Check the replacements for anything unexpected, then commit the template."
-            : "Commit the template so the team can use it.",
+          nextStep: result.layout?.todo.length
+            ? `Ask the user what belongs in ${result.layout.todo.join(", ")}, and replace those TODO purposes in the template's layout. Then commit it.`
+            : result.replacements
+              ? "Check the replacements for anything unexpected, then commit the template."
+              : "Commit the template so the team can use it.",
         };
       }),
   );

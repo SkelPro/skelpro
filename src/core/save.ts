@@ -8,6 +8,7 @@ import { minimatch } from "minimatch";
 import createJSON from "../hooks/createJSON";
 import { listPaths } from "../template/render";
 import { reverseTemplate, type ReplacementSummary } from "../template/reverse";
+import { inferTemplateParts } from "../template/infer";
 import { SkelproError } from "./errors";
 import type { Limits } from "./templates";
 
@@ -26,6 +27,12 @@ export interface SaveRequest {
   limits: Limits;
   /** Work everything out but don't write the template file. */
   dryRun?: boolean;
+  /**
+   * Make an agent-ready v2 template: the layout and rules from the
+   * project's .skelpro.json, or a layout inferred from its folders; and
+   * without the files SkelPro generates (see src/template/infer.ts).
+   */
+  inferLayout?: boolean;
 }
 
 export interface SaveResult {
@@ -39,6 +46,10 @@ export interface SaveResult {
   replacements?: ReplacementSummary[];
   /** Variables whose value was never found in the project. */
   unusedVariables?: string[];
+  /** With inferLayout: where the layout came from, its folders, and which still need a purpose. */
+  layout?: { source: "manifest" | "inferred"; folders: string[]; todo: string[]; rules: number };
+  /** With inferLayout: files SkelPro generates on create, left out of the template. */
+  removed?: string[];
 }
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -81,15 +92,21 @@ export function saveTemplate(request: SaveRequest): SaveResult {
       : "ignored: in .gitignore or never source (dependencies, build output, secrets)",
   }));
 
-  let output: unknown = tree;
+  const inferred = request.inferLayout ? inferTemplateParts(tree, sourceDir) : undefined;
+  const files = inferred?.files ?? tree;
+
+  let output: unknown = files;
   let replacements: ReplacementSummary[] | undefined;
   let unusedVariables: string[] | undefined;
-  if (request.variables && Object.keys(request.variables).length) {
+  if ((request.variables && Object.keys(request.variables).length) || inferred) {
     try {
-      const reversed = reverseTemplate(tree, {
+      const reversed = reverseTemplate(files, {
         name,
         description: request.description,
-        vars: request.variables,
+        vars: request.variables ?? {},
+        layout: inferred?.layout,
+        rules: inferred?.rules,
+        allowNoVars: Boolean(inferred),
       });
       output = reversed.template;
       replacements = reversed.summary;
@@ -99,7 +116,7 @@ export function saveTemplate(request: SaveRequest): SaveResult {
     }
   }
 
-  const fileCount = listPaths(tree).length;
+  const fileCount = listPaths(files).length;
   const text = `${JSON.stringify(output, null, 2)}\n`;
   const bytes = Buffer.byteLength(text);
   if (fileCount > limits.maxFiles) {
@@ -130,7 +147,13 @@ export function saveTemplate(request: SaveRequest): SaveResult {
     fileCount,
     bytes,
     skipped,
-    ...(replacements ? { replacements } : {}),
+    ...(replacements?.length ? { replacements } : {}),
     ...(unusedVariables?.length ? { unusedVariables } : {}),
+    ...(inferred
+      ? {
+          layout: { source: inferred.layoutSource, folders: Object.keys(inferred.layout), todo: inferred.todo, rules: inferred.rules.length },
+          removed: inferred.removed,
+        }
+      : {}),
   };
 }

@@ -23,7 +23,7 @@ Exit codes: `0` success, `1` a problem with the input (fix it using `error.fix`)
 | `skelpro create <name> <template> --into <folder> [--var k=v]... [--dry-run] [--yes] --json` | Add a template's files (a feature module) to an existing folder. `<name>` becomes `projectName`; no AGENTS.md, .skelpro.json or skill is added |
 | `skelpro check [path] --json` | Compare a project with its `.skelpro.json` layout and rules |
 | `skelpro update [path] [--var k=v]... [--dry-run] [--check] --json` | Update a project to the current version of its template, keeping its own changes. `changes` lists each file's `action` (`create`, `update`, `merge`, `conflict`, `delete`, `skip`); `--check` exits 1 if an update is available |
-| `skelpro save <name> <projectPath> [--var k=v]... [--dry-run] --json` | Turn a project into a template |
+| `skelpro save <name> <projectPath> [--var k=v]... [--infer-layout] [--dry-run] --json` | Turn a project into a template. `--infer-layout` makes it agent-ready (layout and rules); ask the user to fill in any TODO purposes it reports |
 | `skelpro init-agents [path] --json` | Add AGENTS.md and .skelpro.json to an existing project |
 | `skelpro install-hooks [path] [--only claude,git,github] [--dry-run] --json` | Run `check` automatically (Claude Code Stop hook, pre-commit, GitHub Actions). Only when the user asks for it: it changes their settings and CI |
 

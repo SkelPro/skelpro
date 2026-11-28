@@ -130,6 +130,7 @@ SkelPro displays available actions and guides users through common workflows.
 |--------|-------------|
 | `--var <name=value>` | Replace this value with `{{name}}`, making a v2 template (repeatable) |
 | `--description <text>` | Description for a v2 template |
+| `--infer-layout` | Make an agent-ready v2 template: layout and rules from `.skelpro.json`, or inferred from the folders |
 | `--include <glob>` | Always keep matching paths, even if ignored (repeatable) |
 | `--exclude <glob>` | Also skip matching paths (repeatable) |
 | `--dry-run` | Show what would be saved, without writing the template |
@@ -293,6 +294,8 @@ skelpro save node-api ./my-api --var projectName=my-api --var port=3000
 ```
 
 `my-api` (and variants such as `MyApi`) becomes `{{projectName}}` everywhere, and SkelPro prints every replacement so you can check it.
+
+Add `--infer-layout` to make it agent-ready in the same step: the template gets the project's folder layout and rules (from its `.skelpro.json`, or inferred from its folders, with TODO purposes to fill in), and leaves out the files SkelPro generates. See [An agent-ready template in one step](docs/templates.md#an-agent-ready-template-in-one-step---infer-layout).
 
 Templates without variables keep working exactly as before. See the [template reference](docs/templates.md) for the full format: variable types, case helpers, optional files with `$when`, escaping, and the JSON Schema for editor autocomplete.
 

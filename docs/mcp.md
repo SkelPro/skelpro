@@ -137,7 +137,7 @@ SkelPro is listed in the official [MCP Registry](https://registry.modelcontextpr
 | `scaffold_project` | `template`, `targetDir`, `variables?`, `dryRun?` (default `true`), `overwrite?` (default `false`) | The file plan; with `dryRun: false`, the files written |
 | `check_structure` | `projectDir?` (default `.`), `template?`, `variables?` | The `skelpro check` report, plus `passed` |
 | `update_project` | `projectDir?` (default `.`), `template?` (default: the name in `.skelpro.json`), `variables?`, `dryRun?` (default `true`), `force?` (default `false`) | Each file's change (`create`, `update`, `merge`, `conflict`, `delete`, `skip`) and the conflicts; with `dryRun: false`, the changes are written. Only named templates are used, never a URL or path from the project's files |
-| `save_template` | `sourceDir`, `name`, `variables?`, `description?`, `include?`, `exclude?`, `overwrite?` | Template path, file count, and every skipped path with the reason |
+| `save_template` | `sourceDir`, `name`, `variables?`, `description?`, `include?`, `exclude?`, `overwrite?`, `inferLayout?` | Template path, file count, and every skipped path with the reason; with `inferLayout`, the layout's folders and which still need a purpose |
 
 A typical exchange: the agent calls `list_templates`, picks one, calls `scaffold_project` (a dry run), shows you the plan, calls it again with `dryRun: false`, reads the new project's `AGENTS.md`, and later runs `check_structure` on its own work before saying it's done.
 

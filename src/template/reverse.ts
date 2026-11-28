@@ -6,7 +6,7 @@
  */
 import type { JsonStructure } from "../types/structures";
 import { decodeBinary } from "../utils/files";
-import { CASE_HELPERS, type VariableDef } from "./render";
+import { CASE_HELPERS, type LayoutEntry, type Rule, type VariableDef } from "./render";
 
 export const TEMPLATE_SCHEMA_URL =
   "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json";
@@ -16,6 +16,12 @@ export interface ReverseOptions {
   description?: string;
   /** name → the literal value as it appears in the project. */
   vars: Record<string, string>;
+  /** Folder layout to include (save --infer-layout); values are replaced like file contents. */
+  layout?: Record<string, LayoutEntry>;
+  /** Structure rules to include; values are replaced like file contents. */
+  rules?: Rule[];
+  /** Allow no variables (a v2 template for its layout alone). */
+  allowNoVars?: boolean;
 }
 
 export interface ReplacementSummary {
@@ -98,7 +104,7 @@ function validate(vars: Record<string, string>): void {
 const escapeBraces = (text: string) => text.replace(/\{\{/g, "\\{{");
 
 export function reverseTemplate(tree: JsonStructure, options: ReverseOptions): ReverseResult {
-  validate(options.vars);
+  if (!(options.allowNoVars && !Object.keys(options.vars).length)) validate(options.vars);
 
   const variants = Object.entries(options.vars)
     .flatMap(([name, value]) => variantsFor(name, value))
@@ -113,7 +119,8 @@ export function reverseTemplate(tree: JsonStructure, options: ReverseOptions): R
       v.numeric ? `(?<![\\w.])${escapeRegExp(v.text)}(?!\\w|\\.\\d)` : escapeRegExp(v.text),
     )
     .join("|");
-  const pattern = new RegExp(alternation, "g");
+  // No variables: nothing to replace (an empty pattern would match everywhere).
+  const pattern = alternation ? new RegExp(alternation, "g") : /(?!)/g;
 
   const summary = new Map<string, ReplacementSummary>(
     Object.keys(options.vars).map((name) => [name, { variable: name, byVariant: {}, total: 0, files: [] }]),
@@ -169,6 +176,29 @@ export function reverseTemplate(tree: JsonStructure, options: ReverseOptions): R
     }
   }
 
+  // Layout and rules hold the same values as the files (src/my_api...), so they get the same placeholders.
+  let layout: Record<string, LayoutEntry> | undefined;
+  if (options.layout && Object.keys(options.layout).length) {
+    layout = {};
+    for (const [p, entry] of Object.entries(options.layout)) {
+      layout[substitute(p, "layout")] = { ...entry, purpose: substitute(entry.purpose, "layout") };
+    }
+  }
+  const rules = options.rules?.map((rule): Rule => {
+    const s = (text: string) => substitute(text, "rules");
+    if ("forbid" in rule) return { ...rule, forbid: s(rule.forbid), ...(rule.except ? { except: rule.except.map(s) } : {}) };
+    if ("mustNotImport" in rule) {
+      return {
+        ...rule,
+        from: s(rule.from),
+        mustNotImport: s(rule.mustNotImport),
+        ...(rule.except ? { except: rule.except.map(s) } : {}),
+        ...(rule.fix ? { fix: s(rule.fix) } : {}),
+      };
+    }
+    return { ...rule, match: s(rule.match), expect: s(rule.expect) };
+  });
+
   const template: Record<string, unknown> = {
     $schema: TEMPLATE_SCHEMA_URL,
     skelpro: 2,
@@ -176,6 +206,8 @@ export function reverseTemplate(tree: JsonStructure, options: ReverseOptions): R
     ...(options.description ? { description: options.description } : {}),
     variables,
     files,
+    ...(layout ? { layout } : {}),
+    ...(rules?.length ? { rules } : {}),
   };
 
   const list = [...summary.values()];

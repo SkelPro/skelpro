@@ -177,6 +177,19 @@ Every occurrence of each value is replaced with a placeholder, in file contents 
 
 `save` prints how many replacements it made for each variable and in which files. **Read it**: a short or common value (such as `api`) can match more than you intended. Booleans can't be substituted this way, since every `true` in the project would change; add boolean variables and `$when` blocks by hand.
 
+### An agent-ready template in one step: `--infer-layout`
+
+```bash
+skelpro save node-api ./my-api --infer-layout --var projectName=my-api
+```
+
+`--infer-layout` makes a v2 template with a [layout](#layout), so every project created from it gets an `AGENTS.md` describing its folders and a `.skelpro.json` that `skelpro check` can enforce. It works with or without `--var`.
+
+- **A project with a `.skelpro.json`** (made by SkelPro, or set up with `init-agents`): its layout and rules go into the template as they are, so the purposes your team wrote are kept.
+- **Any other project:** the layout is inferred from its folders, like [`init-agents`](#existing-projects-skelpro-init-agents) does: every top-level folder, plus one level inside `src`, `app`, `lib`, `packages`, `apps` and `services`. Each purpose is `TODO: describe what belongs here`, and `save` tells you which ones to fill in, because agents read them. Where every file in a folder clearly follows one naming style (`UserCard.tsx` and `OrderList.tsx` → PascalCase), the folder gets that `naming`; one-word names like `index.ts` alone don't decide anything.
+- **Files SkelPro writes on `create` are left out**, so the template doesn't carry stale copies: `.skelpro.json`, the default `CLAUDE.md`, the installed skill, and the generated "Project layout" and "Creating new code" sections of `AGENTS.md`. Your own text in `AGENTS.md` is kept, with a `<!-- skelpro:layout -->` marker where the layout was. A `CLAUDE.md` you wrote yourself is kept too.
+- `--var` placeholders apply to the layout and rules as well, so `src/my_api` becomes `src/{{snake projectName}}` everywhere.
+
 ## Agent-ready templates
 
 Coding agents work better when a project tells them its conventions. A v2 template can describe its layout and give agents instructions, and SkelPro writes them into every project it creates:

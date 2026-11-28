@@ -101,7 +101,7 @@ export function listProjectPaths(root: string): ProjectPaths {
 
 // ---------------------------------------------------------------- naming
 
-const NAMING_PATTERNS: Record<NamingStyle, RegExp> = {
+export const NAMING_PATTERNS: Record<NamingStyle, RegExp> = {
   "kebab-case": /^[a-z0-9]+(-[a-z0-9]+)*$/,
   camelCase: /^[a-z][a-zA-Z0-9]*$/,
   PascalCase: /^[A-Z][a-zA-Z0-9]*$/,
@@ -118,7 +118,7 @@ const NAMING_HELPER: Record<NamingStyle, keyof typeof CASE_HELPERS> = {
 };
 
 /** "UserRoutes.test.ts" → ["UserRoutes", ".test.ts"]; ".eslintrc" has no stem to check. */
-function splitName(name: string): [string, string] {
+export function splitName(name: string): [string, string] {
   const dot = name.indexOf(".", 1);
   return dot === -1 ? [name, ""] : [name.slice(0, dot), name.slice(dot)];
 }

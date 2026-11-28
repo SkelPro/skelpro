@@ -392,12 +392,14 @@ export interface SaveOptions extends IgnoreOptions {
   dryRun?: boolean;
   /** Replace an existing template file. */
   force?: boolean;
+  /** An agent-ready v2 template with the project's layout and rules (inferred if it has no .skelpro.json). */
+  inferLayout?: boolean;
 }
 
 export function saveProject(options: SaveOptions): { result: SaveResult; vars: Record<string, string>; warnings: string[] } {
   const vars = parseVarFlags(options.vars);
-  if (options.description && !Object.keys(vars).length) {
-    throw new Error("--description only applies to v2 templates; add --var to create one.");
+  if (options.description && !Object.keys(vars).length && !options.inferLayout) {
+    throw new Error("--description only applies to v2 templates; add --var or --infer-layout to create one.");
   }
 
   const target = path.resolve(options.templateName.replace(/\.json$/i, ""));
@@ -412,11 +414,18 @@ export function saveProject(options: SaveOptions): { result: SaveResult; vars: R
     overwrite: Boolean(options.force),
     dryRun: options.dryRun,
     limits: limitsFrom(loadConfig()),
+    inferLayout: options.inferLayout,
   });
 
   const warnings = (result.unusedVariables ?? []).map(
     (name) => `--var ${name}: value "${vars[name]}" was not found in any file.`,
   );
+  if (result.layout?.todo.length) {
+    warnings.push(
+      `${result.layout.todo.length} folder(s) in the layout still say "TODO: describe what belongs here" (${result.layout.todo.join(", ")}): ` +
+        `edit their "purpose" in the template, since agents read it in AGENTS.md.`,
+    );
+  }
   return { result, vars, warnings };
 }
 
@@ -444,6 +453,14 @@ export function printSave(outcome: { result: SaveResult; warnings: string[] }): 
       for (const file of s.files.slice(0, 8)) console.log(`      ${file}`);
       if (s.files.length > 8) console.log(`      ...and ${s.files.length - 8} more`);
     }
+  }
+  if (result.layout) {
+    const from = result.layout.source === "manifest" ? "from .skelpro.json" : "inferred from the folders";
+    console.log(`\nLayout (${from}): ${result.layout.folders.length} folder(s)${result.layout.rules ? `, ${result.layout.rules} rule(s)` : ""}`);
+    for (const f of result.layout.folders) console.log(`  ${f}/${result.layout.todo.includes(f) ? "  (TODO purpose)" : ""}`);
+  }
+  if (result.removed?.length) {
+    console.log(`Left out (SkelPro writes these on create): ${result.removed.join(", ")}`);
   }
   for (const warning of outcome.warnings) console.log(toneLevel.warning(warning));
 
