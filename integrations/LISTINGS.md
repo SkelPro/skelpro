@@ -8,7 +8,7 @@ Each site's submission process changes; follow its own instructions (usually a p
 
 | Directory | What to list | Notes |
 |---|---|---|
-| Official MCP Registry ([registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io)) | The MCP server, `io.github.SkelPro/skelpro` | Automatic: the release workflow publishes `server.json` after each npm release. Check the first release's "Publish to the MCP Registry" step. |
+| Official MCP Registry ([registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io)) | The MCP server, `io.github.SkelPro/skelpro` | Automatic: after each npm release, the release workflow runs `mcp-registry.yml`, which waits for the version on npm and publishes `server.json`. If it fails, re-run that job, or run "Publish to the MCP Registry" by hand with the version. |
 | Claude Code plugin marketplace | `SkelPro/skelpro-plugin` | Publish [claude-plugin/](claude-plugin) as that repository first (`npm run build:plugin` regenerates it). Then submit it to community plugin lists. |
 | [awesome-copilot](https://awesome-copilot.github.com) | The skill | GitHub's community collection of Copilot customizations, including skills. |
 | [skills.sh](https://skills.sh) | The skill | A public directory of Agent Skills. |

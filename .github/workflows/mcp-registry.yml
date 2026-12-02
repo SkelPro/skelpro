@@ -1,0 +1,69 @@
+name: Publish to the MCP Registry
+
+# Lists a SkelPro version in the official MCP Registry
+# (registry.modelcontextprotocol.io), which MCP clients and directories read.
+# It only stores server.json; the package itself is on npm.
+#
+# The release workflow calls this after each npm release. Run it by hand
+# (Actions → Publish to the MCP Registry → Run workflow) to register a
+# version that is already on npm, e.g. after a registry outage.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version already published to npm, e.g. 3.0.0
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version already published to npm, e.g. 3.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write # mcp-publisher signs in with this workflow's OIDC token; no secret needed
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      MCP_PUBLISHER_VERSION: v1.8.9
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # The registry checks that the version exists on npm, and a new release
+      # can take a while to appear there. Wait for it instead of failing.
+      - name: Wait for the version on npm
+        run: |
+          VERSION="${VERSION#v}"
+          for i in $(seq 1 40); do
+            if [ "$(npm view "skelpro@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+              echo "skelpro@$VERSION is on npm."; exit 0
+            fi
+            echo "skelpro@$VERSION isn't on npm yet; waiting ($i/40)..."; sleep 15
+          done
+          echo "::error::skelpro@$VERSION didn't appear on npm within 10 minutes."; exit 1
+
+      - name: Write server.json
+        run: node scripts/sync-server-json.mjs "$VERSION"
+
+      - name: Publish
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          # npm can answer before the registry's own npm lookup sees the version; retry a few times.
+          for i in 1 2 3 4 5; do
+            ./mcp-publisher publish && exit 0
+            echo "Publish failed; retrying in 30 seconds ($i/5)..."; sleep 30
+          done
+          exit 1

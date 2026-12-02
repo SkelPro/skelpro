@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Copies package.json's version into server.json (the MCP Registry entry),
- * so the registry points at the npm release that was just published.
- * The release workflow runs it after semantic-release bumps the version.
+ * Writes a version into server.json (the MCP Registry entry), so the
+ * registry points at an npm release. Defaults to package.json's version,
+ * which semantic-release has just bumped when the release workflow runs it.
+ * Pass a version to register a release that is already on npm.
  *
- *   node scripts/sync-server-json.mjs
+ *   node scripts/sync-server-json.mjs [version]
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -20,8 +21,14 @@ if (server.name !== pkg.mcpName) {
   process.exit(1);
 }
 
-server.version = pkg.version;
-for (const p of server.packages) if (p.registryType === "npm" && p.identifier === pkg.name) p.version = pkg.version;
+const version = (process.argv[2] ?? pkg.version).replace(/^v/, "");
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
+  console.error(`"${version}" is not a version like 3.0.0.`);
+  process.exit(1);
+}
+
+server.version = version;
+for (const p of server.packages) if (p.registryType === "npm" && p.identifier === pkg.name) p.version = version;
 
 fs.writeFileSync(file, `${JSON.stringify(server, null, 2)}\n`);
-console.log(`server.json now at ${pkg.version}`);
+console.log(`server.json now at ${version}`);
