@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
+  "skelpro": 2,
+  "name": "cli-tool",
+  "version": "1.0.1",
+  "description": "Command-line tool in TypeScript on Node.js, ready to publish to npm",
+  "variables": {
+    "projectName": { "type": "string", "description": "npm package and command name", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "description": { "type": "string", "default": "A command-line tool" }
+  },
+  "files": {
+    "package.json": "{\n  \"name\": \"{{projectName}}\",\n  \"version\": \"0.1.0\",\n  \"description\": \"{{description}}\",\n  \"type\": \"module\",\n  \"bin\": { \"{{projectName}}\": \"dist/cli.js\" },\n  \"files\": [\"dist\"],\n  \"scripts\": {\n    \"build\": \"tsc\",\n    \"test\": \"node --test \\\"dist/**/*.test.js\\\"\"\n  },\n  \"devDependencies\": {\n    \"@types/node\": \"^22.0.0\",\n    \"typescript\": \"^5.6.0\"\n  }\n}\n",
+    "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"strict\": true,\n    \"outDir\": \"dist\",\n    \"rootDir\": \"src\"\n  },\n  \"include\": [\"src\"]\n}\n",
+    ".gitignore": "node_modules/\ndist/\n",
+    "README.md": "# {{projectName}}\n\n{{description}}\n\n```bash\nnpm install\nnpm run build\nnode dist/cli.js --help\n```\n",
+    "src": {
+      "cli.ts": "#!/usr/bin/env node\nimport { run } from \"./commands/run.js\";\n\nprocess.exitCode = run(process.argv.slice(2));\n",
+      "commands": {
+        "run.ts": "export function run(args: string[]): number {\n  if (args.includes(\"--help\")) {\n    console.log(\"Usage: {{projectName}} [--help]\");\n    return 0;\n  }\n  console.log(\"Hello from {{projectName}}\");\n  return 0;\n}\n",
+        "run.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { run } from \"./run.js\";\n\ntest(\"--help exits 0\", () => {\n  assert.equal(run([\"--help\"]), 0);\n});\n"
+      }
+    }
+  },
+  "layout": {
+    "src/commands": { "purpose": "One file per command, each with a colocated test", "naming": "kebab-case", "required": true }
+  },
+  "rules": [
+    { "id": "command-tests", "match": "src/commands/*.ts", "expect": "src/commands/*.test.ts", "severity": "warn" }
+  ],
+  "agents": {
+    "instructions": "Use npm. Run `npm run build && npm test` before finishing. Print errors to stderr and exit non-zero on failure.",
+    "pointerFiles": ["CLAUDE.md"]
+  }
+}

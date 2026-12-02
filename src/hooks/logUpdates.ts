@@ -42,15 +42,27 @@ function saveUpdateCache() {
 }
 
 /**
- * News and update notices are for humans at a terminal. Skip them for
- * --quiet, CI, and anyone who opted out, so agent and CI output stays clean.
+ * News and update notices are for humans at a terminal. Skip them when
+ * output isn't a terminal (agents, scripts, pipes), for --quiet, in CI, and
+ * when CI, NO_UPDATE_NOTIFIER, NO_COLOR or SKELPRO_QUIET is set, so agent
+ * and CI output stays clean and fast.
  */
 export function updatesDisabled(
   quiet?: boolean,
   env: NodeJS.ProcessEnv = process.env,
+  stdoutIsTTY: boolean = Boolean(process.stdout.isTTY),
 ): boolean {
   const truthy = (v?: string) => v !== undefined && v !== "" && v !== "0" && v.toLowerCase() !== "false";
-  return Boolean(quiet) || truthy(env.CI) || truthy(env.NO_UPDATE_NOTIFIER);
+  // NO_COLOR is set (to any value) by people who want plain, quiet output.
+  const noColor = env.NO_COLOR !== undefined && env.NO_COLOR !== "";
+  return (
+    Boolean(quiet) ||
+    !stdoutIsTTY ||
+    noColor ||
+    truthy(env.CI) ||
+    truthy(env.NO_UPDATE_NOTIFIER) ||
+    truthy(env.SKELPRO_QUIET)
+  );
 }
 
 async function checkNewVersion(): Promise<string | undefined> {

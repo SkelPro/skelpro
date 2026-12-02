@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.SkelPro/skelpro",
+  "title": "SkelPro",
+  "description": "Create projects and modules from your team's templates, and check they keep their structure.",
+  "repository": {
+    "url": "https://github.com/SkelPro/skelpro",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/SkelPro/skelpro#readme",
+  "version": "1.5.3",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "skelpro",
+      "version": "1.5.3",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}

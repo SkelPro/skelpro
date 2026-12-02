@@ -86,6 +86,13 @@ describe("naming", () => {
     ]);
   });
 
+  it("ignores leading and trailing underscores (Python's __init__.py, _private files)", () => {
+    const snake = cfg({ layout: { pkg: { purpose: "x", naming: "snake_case" } } });
+    expect(ids(snake, project("pkg/__init__.py", "pkg/__main__.py", "pkg/_private_helpers.py", "pkg/core.py"))).toEqual([]);
+    // A real problem keeps its underscores in the suggestion.
+    expect(runChecks(snake, project("pkg/_BadName.py"))[0].message).toBe("use snake_case: _bad_name.py");
+  });
+
   it("only checks files directly inside the folder", () => {
     expect(ids(config, project("src/routes/v1/UserRoutes.ts", "src/Other.ts"))).toEqual([]);
   });
@@ -125,6 +132,11 @@ describe("expected companions", () => {
   it("shows the full path when the companion lives elsewhere", () => {
     const c = cfg({ rules: [{ id: "m", match: "src/**/*.ts", expect: "tests/**/*.test.ts", severity: "warn" }] });
     expect(runChecks(c, project("src/a/b.ts"))[0].message).toBe("has no tests/a/b.test.ts");
+  });
+
+  it("never asks for a test of Python's __init__.py or __main__.py", () => {
+    const c = cfg({ rules: [{ id: "py", match: "app/*.py", expect: "tests/test_*.py", severity: "warn" }] });
+    expect(ids(c, project("app/__init__.py", "app/__main__.py", "app/core.py"))).toEqual(["py:app/core.py"]);
   });
 
   it("refuses globs it can't map", () => {
@@ -241,7 +253,7 @@ describe("on disk", () => {
     write(".env");
     write(".gitignore", "generated/\n");
     write("generated/y.ts");
-    expect(listProjectPaths(root)).toEqual({ files: [".gitignore", "src/a.ts"], dirs: ["src"] });
+    expect(listProjectPaths(root)).toEqual({ files: [".gitignore", "src/a.ts"], dirs: ["src"], root });
   });
 
   it("loads layout, rules and ignores from .skelpro.json", async () => {
@@ -319,10 +331,14 @@ describe("skelpro check (CLI)", { timeout: 90_000 }, () => {
     expect(strict.status).toBe(1);
   });
 
-  it("--json prints only the report", async () => {
+  it("--json prints only the report, in the standard envelope", async () => {
     const r = await runCli(root, ["check", "--json"]);
     expect(r.status).toBe(1);
-    const report = JSON.parse(r.stdout);
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({ ok: false, command: "check", error: { code: "structure_problems" } });
+    expect(out.nextSteps).toContain("skelpro check --fix creates missing required folders");
+    const report = out.result;
+    expect(report.passed).toBe(false);
     expect(report.counts.error).toBe(1);
     expect(report.findings[0]).toMatchObject({ rule: "required", path: "tests/" });
   });

@@ -12,7 +12,11 @@ export type ErrorCode =
   | "unsafe_path"
   | "remote_fetch_failed"
   | "not_found"
-  | "invalid_input";
+  | "invalid_input"
+  | "interactive_only"
+  | "merge_conflicts"
+  | "uncommitted_changes"
+  | "update_available";
 
 /**
  * An error with a machine-readable code and a suggested fix, so a caller

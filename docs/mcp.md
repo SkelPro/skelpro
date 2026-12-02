@@ -1,10 +1,58 @@
-# Using SkelPro with AI agents (MCP server)
+# Using SkelPro with AI agents
 
-`skelpro mcp` runs SkelPro as an [MCP](https://modelcontextprotocol.io) server, so coding agents such as Claude, Cursor and GitHub Copilot can list your team's templates, create projects from them and check structure as tool calls. One tool call produces the team's exact project layout, instead of an agent improvising dozens of boilerplate files.
+Coding agents such as Claude Code, Codex, Cursor and GitHub Copilot can use SkelPro instead of improvising boilerplate: one call produces the team's exact project layout. Agents use SkelPro when three things are true:
 
-## Setup
+1. **Something tells them when to use it:** the [Agent Skill](#the-agent-skill) and the "Creating new code" lines in each project's `AGENTS.md`.
+2. **They can reach it:** the CLI with `--json` (agents already run shell commands) or the [MCP server](#mcp-server-setup) for typed tool calls.
+3. **It beats writing the files by hand:** templates with variables, `nextSteps` in every result, and `skelpro check` to verify the work.
 
-Most MCP clients accept the same JSON. Print it with:
+## The Agent Skill
+
+The skill is a `SKILL.md` file in the open [Agent Skills](https://agentskills.io) format, which Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot and many other agents read. Agents load each skill's name and description at the start of a session, and the full instructions only when a task matches, so the description names the situations in the words people type: start, scaffold, bootstrap, set up or create a new project, service, package or module.
+
+```bash
+npx skelpro install-skill                 # this project (commit the result)
+npx skelpro install-skill --global        # your personal folders, for every project
+npx skelpro install-skill --agent copilot # also GitHub Copilot (.github/skills)
+npx skelpro install-skill --agent all     # every folder below
+```
+
+| Agent | `--agent` | Project | Personal |
+|---|---|---|---|
+| Claude Code | `claude` (default) | `.claude/skills/skelpro/` | `~/.claude/skills/skelpro/` |
+| Codex | `codex` (default) | `.agents/skills/skelpro/` | `~/.agents/skills/skelpro/` |
+| Gemini CLI | `gemini` | `.agents/skills/skelpro/` (an alias of `.gemini/skills`) | `~/.agents/skills/skelpro/` |
+| Cursor | `cursor` | `.cursor/skills/skelpro/` (it also reads `.claude/skills`) | `~/.cursor/skills/skelpro/` |
+| GitHub Copilot | `copilot` | `.github/skills/skelpro/` | `~/.copilot/skills/skelpro/` |
+
+The default (`claude` and `codex`) already reaches Claude Code, Codex, Gemini CLI and Cursor, because Gemini CLI reads `.agents/skills` and Cursor reads `.claude/skills`. Add `--agent copilot` for GitHub Copilot; it's not in the default because it writes into `.github/`. `--agent` takes several names, comma-separated or repeated. These folders come from each tool's documentation as of late 2026; if a tool doesn't pick the skill up, check its docs for the current location.
+
+Project installs go to the repository root. Projects created from v2 templates and `skelpro init-agents` include the skill automatically (pass `--no-skill` to opt out).
+
+The skill ships inside the npm package, so its instructions always match the CLI version you run. Each installed copy carries a marker comment with a hash of its contents: `install-skill` updates a copy that's unchanged since SkelPro wrote it, and leaves alone a copy you've edited (or another skill named `skelpro`) unless you pass `--force`.
+
+**Why it's safe to install.** Agent skills are a new place for malicious code to hide, so treat any skill like a dependency. This one is built to be easy to trust:
+
+- **Instructions only.** It's two Markdown files, with no scripts or binaries to run. Every command it tells the agent to run is a `skelpro` command you can read in the file.
+- **Open source, and tied to a release.** It ships inside the npm package (published from this repository with provenance), and the marker comment records the exact SkelPro version and a hash of the contents.
+- **Never overwrites your changes.** An edited copy is left alone unless you pass `--force`.
+- **Conservative by design.** It tells agents to preview with `--dry-run`, never overwrite files, use only templates from `skelpro list`, and never pass `--force` or a template URL the user didn't give.
+
+The skill tells agents to: list templates (`skelpro list --json`), read one (`skelpro info <template> --json`), preview (`create ... --dry-run --json`), create with `--yes`, follow `nextSteps`, and run `skelpro check --json` before finishing. It also tells them never to overwrite files, to use only templates from `skelpro list`, and to read `error.fix` when a command fails.
+
+## MCP server setup
+
+`skelpro mcp` runs SkelPro as an [MCP](https://modelcontextprotocol.io) server, so agents get typed tools: validated inputs, dry runs and structured errors, with no output parsing.
+
+Print the setup for your client:
+
+```bash
+npx skelpro mcp --print-config          # JSON for Cursor, Claude Desktop and most others
+npx skelpro mcp --print-config claude   # the Claude Code command
+npx skelpro mcp --print-config codex    # the Codex command and config.toml entry
+```
+
+Most MCP clients accept the same JSON:
 
 ```bash
 npx skelpro mcp --print-config
@@ -27,6 +75,22 @@ claude mcp add skelpro -- npx -y skelpro mcp
 ```
 
 Or share it with the team by putting the JSON above in `.mcp.json` at the repository root.
+
+### Codex
+
+```bash
+codex mcp add skelpro -- npx -y skelpro mcp
+```
+
+Or add it to `~/.codex/config.toml` (or `.codex/config.toml` in a trusted project):
+
+```toml
+[mcp_servers.skelpro]
+command = "npx"
+args = ["-y", "skelpro", "mcp"]
+```
+
+Codex skills can declare MCP dependencies in an `agents/openai.yaml` file, but Codex documents that only for remote (HTTP) servers. SkelPro's server runs locally, so add it with the command above; the skill works without it, through the CLI.
 
 ### Claude Desktop
 
@@ -60,6 +124,10 @@ VS Code uses a `servers` key. In `.vscode/mcp.json`:
 
 Some clients can't start `npx` directly on Windows. If the server doesn't start, use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "skelpro", "mcp"]`.
 
+### MCP Registry
+
+SkelPro is listed in the official [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.SkelPro/skelpro`, which clients and MCP directories use to find and install servers. The entry is [server.json](../server.json); the release workflow updates its version and publishes it after each npm release.
+
 ## Tools
 
 | Tool | Inputs | Returns |
@@ -68,7 +136,8 @@ Some clients can't start `npx` directly on Windows. If the server doesn't start,
 | `describe_template` | `template` | Its variables (type, default, pattern, options), files, layout, rules and `AGENTS.md`, if any |
 | `scaffold_project` | `template`, `targetDir`, `variables?`, `dryRun?` (default `true`), `overwrite?` (default `false`) | The file plan; with `dryRun: false`, the files written |
 | `check_structure` | `projectDir?` (default `.`), `template?`, `variables?` | The `skelpro check` report, plus `passed` |
-| `save_template` | `sourceDir`, `name`, `variables?`, `description?`, `include?`, `exclude?`, `overwrite?` | Template path, file count, and every skipped path with the reason |
+| `update_project` | `projectDir?` (default `.`), `template?` (default: the name in `.skelpro.json`), `variables?`, `dryRun?` (default `true`), `force?` (default `false`) | Each file's change (`create`, `update`, `merge`, `conflict`, `delete`, `skip`) and the conflicts; with `dryRun: false`, the changes are written. Only named templates are used, never a URL or path from the project's files |
+| `save_template` | `sourceDir`, `name`, `variables?`, `description?`, `include?`, `exclude?`, `overwrite?`, `inferLayout?` | Template path, file count, and every skipped path with the reason; with `inferLayout`, the layout's folders and which still need a purpose |
 
 A typical exchange: the agent calls `list_templates`, picks one, calls `scaffold_project` (a dry run), shows you the plan, calls it again with `dryRun: false`, reads the new project's `AGENTS.md`, and later runs `check_structure` on its own work before saying it's done.
 

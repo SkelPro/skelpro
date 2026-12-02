@@ -51,8 +51,15 @@ describe("updatesDisabled (B9)", () => {
     [{ CI: "1" }, false, true],
     [{ CI: "false" }, false, false],
     [{ NO_UPDATE_NOTIFIER: "1" }, false, true],
-  ])("env %j quiet=%s → %s", (env, quiet, expected) => {
-    expect(updatesDisabled(quiet, env as NodeJS.ProcessEnv)).toBe(expected);
+    [{ NO_COLOR: "1" }, false, true],
+    [{ SKELPRO_QUIET: "1" }, false, true],
+    [{ SKELPRO_QUIET: "0" }, false, false],
+  ])("env %j quiet=%s → %s (at a terminal)", (env, quiet, expected) => {
+    expect(updatesDisabled(quiet, env as NodeJS.ProcessEnv, true)).toBe(expected);
+  });
+
+  it("is always off when output isn't a terminal (agents, scripts, pipes)", () => {
+    expect(updatesDisabled(false, {}, false)).toBe(true);
   });
 });
 

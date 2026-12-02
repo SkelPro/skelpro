@@ -119,7 +119,7 @@
         },
         "severity": {
           "enum": ["error", "warn", "info"],
-          "description": "Defaults to error for forbid rules and warn for match/expect rules."
+          "description": "Defaults to error for forbid and import rules, and warn for match/expect rules."
         }
       },
       "oneOf": [
@@ -140,6 +140,18 @@
             "severity": true,
             "forbid": { "type": "string", "minLength": 1, "description": "Glob of files that must not exist." },
             "except": { "type": "array", "items": { "type": "string" }, "description": "Globs allowed despite forbid." }
+          },
+          "additionalProperties": false
+        },
+        {
+          "required": ["from", "mustNotImport"],
+          "properties": {
+            "id": true,
+            "severity": true,
+            "from": { "type": "string", "minLength": 1, "description": "Glob of source files (JavaScript, TypeScript or Python) the rule applies to." },
+            "mustNotImport": { "type": "string", "minLength": 1, "description": "Glob of project files those files must not import." },
+            "except": { "type": "array", "items": { "type": "string" }, "description": "Globs of importing files exempt from the rule." },
+            "fix": { "type": "string", "minLength": 1, "description": "What to do instead, shown with each violation." }
           },
           "additionalProperties": false
         }

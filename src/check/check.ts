@@ -1,6 +1,7 @@
 /**
  * `skelpro check`: compares a project's structure with its layout and
- * rules. Paths and names only, never file contents.
+ * rules. Paths and names, plus the import lines of source files for
+ * import rules (src/check/imports.ts); nothing else in a file is read.
  *
  * The project tree is walked once (with the same ignore rules as `save`),
  * then every check is a pure function over the list of paths, so each one
@@ -13,6 +14,7 @@ import { createIgnoreMatcher } from "../utils/ignore";
 import { CASE_HELPERS, type NamingStyle, type Rule, type Severity } from "../template/render";
 import type { ResolvedLayout } from "../template/agents";
 import { limitToPaths } from "./scope";
+import { extractImports, isSourceFile, resolveImport } from "./imports";
 
 export interface Finding {
   severity: Severity;
@@ -23,6 +25,8 @@ export interface Finding {
   rule: string;
   /** A suggested command, such as a git mv for a naming problem. */
   suggestion?: string;
+  /** 1-based line in the file (import rules). */
+  line?: number;
 }
 
 export interface CheckConfig {
@@ -35,6 +39,21 @@ export interface CheckConfig {
 export interface ProjectPaths {
   files: string[];
   dirs: string[];
+  /** The project folder, so import rules can read files. Without it, import rules are skipped. */
+  root?: string;
+}
+
+/** Source files bigger than this are skipped by import rules (generated or vendored code). */
+const MAX_SOURCE_BYTES = 1024 * 1024;
+
+function readSource(root: string, file: string): string | undefined {
+  try {
+    const full = path.join(root, file);
+    if (fs.statSync(full).size > MAX_SOURCE_BYTES) return undefined;
+    return fs.readFileSync(full, "utf8");
+  } catch {
+    return undefined;
+  }
 }
 
 export interface CheckReport {
@@ -77,12 +96,12 @@ export function listProjectPaths(root: string): ProjectPaths {
   };
 
   walk("");
-  return { files: files.sort(), dirs: dirs.sort() };
+  return { files: files.sort(), dirs: dirs.sort(), root };
 }
 
 // ---------------------------------------------------------------- naming
 
-const NAMING_PATTERNS: Record<NamingStyle, RegExp> = {
+export const NAMING_PATTERNS: Record<NamingStyle, RegExp> = {
   "kebab-case": /^[a-z0-9]+(-[a-z0-9]+)*$/,
   camelCase: /^[a-z][a-zA-Z0-9]*$/,
   PascalCase: /^[A-Z][a-zA-Z0-9]*$/,
@@ -99,7 +118,7 @@ const NAMING_HELPER: Record<NamingStyle, keyof typeof CASE_HELPERS> = {
 };
 
 /** "UserRoutes.test.ts" → ["UserRoutes", ".test.ts"]; ".eslintrc" has no stem to check. */
-function splitName(name: string): [string, string] {
+export function splitName(name: string): [string, string] {
   const dot = name.indexOf(".", 1);
   return dot === -1 ? [name, ""] : [name.slice(0, dot), name.slice(dot)];
 }
@@ -261,8 +280,11 @@ export function runChecks(config: CheckConfig, project: ProjectPaths): Finding[]
       if (file.slice(0, file.lastIndexOf("/")) !== p) continue;
       const name = file.slice(p.length + 1);
       const [stem, ext] = splitName(name);
-      if (!stem || pattern.test(stem)) continue;
-      const fixed = `${CASE_HELPERS[NAMING_HELPER[entry.naming]](stem)}${ext}`;
+      // Leading and trailing underscores are a convention, not part of the
+      // name's style: Python's __init__.py and __main__.py, _private.ts...
+      const [, before, core, after] = /^(_*)(.*?)(_*)$/.exec(stem)!;
+      if (!core || pattern.test(core)) continue;
+      const fixed = `${before}${CASE_HELPERS[NAMING_HELPER[entry.naming]](core)}${after}${ext}`;
       findings.push({
         severity: "warn",
         path: file,
@@ -273,8 +295,35 @@ export function runChecks(config: CheckConfig, project: ProjectPaths): Finding[]
     }
   }
 
+  // Import boundaries: read each source file once, however many rules apply to it.
+  const importsOf = new Map<string, ReturnType<typeof extractImports>>();
+  const imports = (file: string) => {
+    if (!importsOf.has(file)) {
+      const text = project.root ? readSource(project.root, file) : undefined;
+      importsOf.set(file, text === undefined ? [] : extractImports(file, text));
+    }
+    return importsOf.get(file)!;
+  };
+
   for (const rule of config.rules) {
-    if ("forbid" in rule) {
+    if ("mustNotImport" in rule) {
+      if (!project.root) continue;
+      for (const file of project.files) {
+        if (!isSourceFile(file) || !minimatch(file, rule.from, GLOB)) continue;
+        if ((rule.except ?? []).some((e) => minimatch(file, e, GLOB))) continue;
+        for (const imp of imports(file)) {
+          const target = resolveImport(file, imp.spec, fileSet);
+          if (!target || target === file || !minimatch(target, rule.mustNotImport, GLOB)) continue;
+          findings.push({
+            severity: rule.severity,
+            path: file,
+            line: imp.line,
+            message: `imports ${target} (line ${imp.line}): ${rule.fix ?? `files in ${rule.from} must not import ${rule.mustNotImport}`}`,
+            rule: rule.id,
+          });
+        }
+      }
+    } else if ("forbid" in rule) {
       // Forbidden files
       for (const file of project.files) {
         if (!minimatch(file, rule.forbid, GLOB)) continue;
@@ -287,6 +336,8 @@ export function runChecks(config: CheckConfig, project: ProjectPaths): Finding[]
       const mapping = companionMapping(rule);
       for (const file of project.files) {
         if (!minimatch(file, rule.match, GLOB) || minimatch(file, rule.expect, GLOB)) continue;
+        // Python's __init__.py and __main__.py are package plumbing, not modules that need their own test.
+        if (/^__\w+__\.py$/.test(file.slice(file.lastIndexOf("/") + 1))) continue;
         const companion = companionFor(file, mapping);
         if (companion && !fileSet.has(companion)) {
           const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);

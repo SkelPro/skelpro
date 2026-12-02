@@ -47,7 +47,27 @@ export interface LayoutEntry {
 /** A structure rule `skelpro check` enforces (Feature 4). */
 export type Rule =
   | { id: string; match: string; expect: string; severity: Severity }
-  | { id: string; forbid: string; except?: string[]; severity: Severity };
+  | { id: string; forbid: string; except?: string[]; severity: Severity }
+  | ImportRule;
+
+/** Files matching `from` must not import files matching `mustNotImport` (an architecture boundary). */
+export interface ImportRule {
+  id: string;
+  from: string;
+  mustNotImport: string;
+  /** Importing files exempt from the rule. */
+  except?: string[];
+  /** What to do instead, shown with each violation. */
+  fix?: string;
+  severity: Severity;
+}
+
+/** The globs and text in a rule that may hold {{placeholders}}. */
+export function ruleTexts(rule: Rule): string[] {
+  if ("forbid" in rule) return [rule.forbid, ...(rule.except ?? [])];
+  if ("mustNotImport" in rule) return [rule.from, rule.mustNotImport, ...(rule.except ?? []), ...(rule.fix ? [rule.fix] : [])];
+  return [rule.match, rule.expect];
+}
 
 export interface AgentsConfig {
   /** Conventions written into AGENTS.md. */
@@ -418,10 +438,31 @@ function parseRules(raw: unknown): Rule[] {
       };
     }
 
+    if ("from" in rule || "mustNotImport" in rule) {
+      const extra = Object.keys(rule).filter((k) => !["id", "from", "mustNotImport", "except", "fix", "severity"].includes(k));
+      if (extra.length || !str("from") || !str("mustNotImport")) {
+        throw invalid(
+          `Rule "${rule.id}": an import rule has "from" and "mustNotImport" (globs), and optional "except", "fix" and "severity".`,
+        );
+      }
+      if (rule.except !== undefined && !(Array.isArray(rule.except) && rule.except.every((e) => typeof e === "string"))) {
+        throw invalid(`Rule "${rule.id}": "except" must be a list of globs.`);
+      }
+      if (rule.fix !== undefined && !str("fix")) throw invalid(`Rule "${rule.id}": "fix" must be a non-empty string.`);
+      return {
+        id: rule.id,
+        from: rule.from as string,
+        mustNotImport: rule.mustNotImport as string,
+        ...(rule.except ? { except: rule.except as string[] } : {}),
+        ...(rule.fix ? { fix: rule.fix as string } : {}),
+        severity: (rule.severity as Severity) ?? "error",
+      };
+    }
+
     const extra = Object.keys(rule).filter((k) => !["id", "match", "expect", "severity"].includes(k));
     if (extra.length || !str("match") || !str("expect")) {
       throw invalid(
-        `Rule "${rule.id}" needs either "match" and "expect" (globs), or "forbid".`,
+        `Rule "${rule.id}" needs "match" and "expect" (globs), "forbid", or "from" and "mustNotImport".`,
       );
     }
     return {
@@ -520,8 +561,7 @@ function checkReferences(template: ParsedTemplate): void {
 
   for (const rule of template.rules) {
     const where = `rule "${rule.id}"`;
-    const globs = "forbid" in rule ? [rule.forbid, ...(rule.except ?? [])] : [rule.match, rule.expect];
-    for (const glob of globs) check(placeholdersIn(glob, where), where);
+    for (const glob of ruleTexts(rule)) check(placeholdersIn(glob, where), where);
   }
 
   if (template.agents?.instructions) {

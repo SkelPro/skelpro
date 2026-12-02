@@ -40,7 +40,7 @@ export default async function main() {
   // Prompt
   const answers = await inquirer.prompt([
     {
-      type: "list",
+      type: "select", // inquirer 14 renamed "list" to "select"
       name: "action",
       message: "What would you like to do?",
       choices: choices,
@@ -113,7 +113,8 @@ export default async function main() {
     },
   ]);
 
-  await setup(answers); // Carryout the selected action
+  // inquirer 14 types answers generically; the questions above produce exactly these fields.
+  await setup(answers as unknown as Answers); // Carry out the selected action
 }
 
 // Defined the setup function

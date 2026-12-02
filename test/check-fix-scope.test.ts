@@ -170,7 +170,7 @@ describe("skelpro check --fix / --staged (CLI)", { timeout: 90_000 }, () => {
     git(["add", "src/NewName.ts"]);
 
     const r = await runCli(work, ["check", "--staged", "--json"]);
-    const report = JSON.parse(r.stdout);
+    const report = JSON.parse(r.stdout).result;
     // The missing tests/ folder and the old OldName.ts aren't about this commit.
     expect(report.findings.map((f: { path: string }) => f.path)).toEqual(["src/NewName.ts"]);
     expect(report.scope).toEqual({ kind: "staged", files: ["src/NewName.ts"] });

@@ -1,6 +1,7 @@
 {
   "name": "skelpro",
   "version": "1.5.3",
+  "mcpName": "io.github.SkelPro/skelpro",
   "main": "./dist/src/index.js",
   "bin": {
     "skelpro": "dist/cli.js"
@@ -8,11 +9,12 @@
   "files": [
     "dist",
     "schema",
+    "skills",
     "README.md",
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || ^22.12.0 || >=23.0.0"
   },
   "description": "SkelPro – where projects get their bones structured.",
   "scripts": {
@@ -20,7 +22,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "start": "ts-node cli.ts launch",
     "test": "vitest run",
-    "prepublishOnly": "npm run build && npm test"
+    "prepublishOnly": "npm run build && npm test",
+    "build:plugin": "node scripts/build-claude-plugin.mjs",
+    "eval:agents": "node evals/agent-adoption/run.mjs"
   },
   "keywords": [
     "cli",
@@ -35,7 +39,17 @@
     "template",
     "scaffold",
     "skeleton",
-    "structure"
+    "structure",
+    "mcp",
+    "mcp-server",
+    "agent-skill",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "cursor",
+    "github-copilot",
+    "agents-md"
   ],
   "license": "Apache-2.0",
   "repository": {

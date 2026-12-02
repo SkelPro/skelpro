@@ -10,7 +10,7 @@ import {
   inferLayout,
   planInitAgents,
 } from "../src/template/init-agents";
-import { LAYOUT_MARKER } from "../src/template/agents";
+import { CREATING_NEW_CODE, LAYOUT_MARKER } from "../src/template/agents";
 import { runCli } from "./helpers/run-cli";
 
 let root: string;
@@ -76,9 +76,9 @@ describe("a project with no agent files", () => {
 
     expect(read("AGENTS.md")).toBe(
       `# shop-api\n\n${TODO_INSTRUCTIONS}\n\n## Project layout\n\n` +
-        `- \`src/\`: ${TODO_PURPOSE}\n- \`src/routes/\`: ${TODO_PURPOSE}\n- \`tests/\`: ${TODO_PURPOSE}\n\nCheck structure with \`npx skelpro check\`.\n`,
+        `- \`src/\`: ${TODO_PURPOSE}\n- \`src/routes/\`: ${TODO_PURPOSE}\n- \`tests/\`: ${TODO_PURPOSE}\n\n## Creating new code\n\n- New projects, services and modules: use the \`skelpro\` skill, or run \`npx -y skelpro list\` to see templates. Do not hand-write boilerplate a template already provides.\n- Before finishing any task, run \`npx -y skelpro check\` and fix all errors.\n`,
     );
-    expect(read("CLAUDE.md")).toBe("See [AGENTS.md](AGENTS.md) for this project's conventions and layout.\n");
+    expect(read("CLAUDE.md")).toBe("This project's conventions and layout are in AGENTS.md, imported here for Claude Code.\n\n@AGENTS.md\n");
     expect(JSON.parse(read(".skelpro.json"))).toEqual({
       skelpro: 1,
       template: {},
@@ -108,17 +108,26 @@ describe("never overwrites existing work", () => {
     const plan = planInitAgents(root, opts);
     expect(plan.changes.find((c) => c.path === "AGENTS.md")!.action).toBe("append");
     applyInitPlan(plan);
-    expect(read("AGENTS.md")).toBe(`# Our rules\n\nUse pnpm.\n\n## Project layout\n\n- \`src/\`: ${TODO_PURPOSE}\n\nCheck structure with \`npx skelpro check\`.\n`);
+    expect(read("AGENTS.md")).toBe(`# Our rules\n\nUse pnpm.\n\n## Project layout\n\n- \`src/\`: ${TODO_PURPOSE}\n\n## Creating new code\n\n- New projects, services and modules: use the \`skelpro\` skill, or run \`npx -y skelpro list\` to see templates. Do not hand-write boilerplate a template already provides.\n- Before finishing any task, run \`npx -y skelpro check\` and fix all errors.\n`);
   });
 
   it("puts the layout at the marker if there is one", () => {
     write("AGENTS.md", `# Rules\n\n${LAYOUT_MARKER}\n\n## Testing\n\nRun it.\n`);
     applyInitPlan(planInitAgents(root, opts));
-    expect(read("AGENTS.md")).toBe(`# Rules\n\n## Project layout\n\n- \`src/\`: ${TODO_PURPOSE}\n\nCheck structure with \`npx skelpro check\`.\n\n## Testing\n\nRun it.\n`);
+    expect(read("AGENTS.md")).toBe(`# Rules\n\n## Project layout\n\n- \`src/\`: ${TODO_PURPOSE}\n\n## Testing\n\nRun it.\n\n## Creating new code\n\n- New projects, services and modules: use the \`skelpro\` skill, or run \`npx -y skelpro list\` to see templates. Do not hand-write boilerplate a template already provides.\n- Before finishing any task, run \`npx -y skelpro check\` and fix all errors.\n`);
   });
 
-  it("leaves an AGENTS.md that already has a layout section untouched", () => {
+  it("adds only the missing Creating new code section to an AGENTS.md that has a layout", () => {
     const original = "# Rules\n\n## Project layout\n\n- `src/`: the code\n";
+    write("AGENTS.md", original);
+    const plan = planInitAgents(root, opts);
+    expect(plan.changes.find((c) => c.path === "AGENTS.md")).toMatchObject({ action: "append" });
+    applyInitPlan(plan);
+    expect(read("AGENTS.md")).toBe(`${original}\n${CREATING_NEW_CODE}\n`);
+  });
+
+  it("leaves an AGENTS.md that already has both sections untouched", () => {
+    const original = "# Rules\n\n## Project layout\n\n- `src/`: the code\n\n## Creating new code\n\n- Use our generator.\n";
     write("AGENTS.md", original);
     const plan = planInitAgents(root, opts);
     expect(plan.changes.find((c) => c.path === "AGENTS.md")).toMatchObject({ action: "skip" });
@@ -126,10 +135,20 @@ describe("never overwrites existing work", () => {
     expect(read("AGENTS.md")).toBe(original);
   });
 
-  it("leaves existing pointer files untouched", () => {
-    write("CLAUDE.md", "my own notes");
-    applyInitPlan(planInitAgents(root, { ...opts, pointerFiles: ["CLAUDE.md"] }));
-    expect(read("CLAUDE.md")).toBe("my own notes");
+  it("adds the AGENTS.md import to an existing CLAUDE.md, keeping what's there", () => {
+    write("CLAUDE.md", "my own notes\n");
+    const plan = planInitAgents(root, { ...opts, pointerFiles: ["CLAUDE.md"] });
+    expect(plan.changes.find((c) => c.path === "CLAUDE.md")).toMatchObject({ action: "append" });
+    applyInitPlan(plan);
+    expect(read("CLAUDE.md")).toBe("my own notes\n\n@AGENTS.md\n");
+  });
+
+  it("leaves a CLAUDE.md that already imports AGENTS.md, and other pointer files, untouched", () => {
+    write("CLAUDE.md", "notes\n@AGENTS.md\n");
+    write("GEMINI.md", "gemini notes");
+    applyInitPlan(planInitAgents(root, { ...opts, pointerFiles: ["CLAUDE.md", "GEMINI.md"] }));
+    expect(read("CLAUDE.md")).toBe("notes\n@AGENTS.md\n");
+    expect(read("GEMINI.md")).toBe("gemini notes");
   });
 
   it("refuses when .skelpro.json exists, unless forced", () => {
@@ -185,10 +204,11 @@ describe("skelpro init-agents (CLI)", { timeout: 90_000 }, () => {
     const r = await runCli(path.dirname(root), ["init-agents", "shop-api", "--pointer", "GEMINI.md"]);
     expect(r.status, r.stderr).toBe(0);
     expect(exists("GEMINI.md")).toBe(true);
-    expect(exists("CLAUDE.md")).toBe(false);
+    expect(exists("CLAUDE.md")).toBe(true); // always, alongside --pointer files
 
     fs.rmSync(path.join(root, ".skelpro.json"));
     fs.rmSync(path.join(root, "GEMINI.md"));
+    fs.rmSync(path.join(root, "CLAUDE.md"));
     const r2 = await runCli(root, ["init-agents", "--no-pointers"]);
     expect(r2.status, r2.stderr).toBe(0);
     expect(exists("GEMINI.md") || exists("CLAUDE.md")).toBe(false);

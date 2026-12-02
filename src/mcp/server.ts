@@ -11,6 +11,7 @@
  * - file count and size limits
  * - stdout is the protocol channel: nothing else is ever printed there
  */
+import fs from "fs";
 import path from "path";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -21,6 +22,8 @@ import { TemplateError, listPaths, parseTemplate } from "../template/render";
 import { SkelproError, toErrorPayload } from "../core/errors";
 import { assertInsideRoots } from "../core/roots";
 import { scaffoldProject } from "../core/scaffold";
+import { readManifest, updateProject } from "../core/update";
+import { listTemplates } from "../core/catalog";
 import { saveTemplate } from "../core/save";
 import { buildReport, listProjectPaths } from "../check/check";
 import { loadCheckConfig } from "../check/config";
@@ -95,33 +98,8 @@ export function createServer(options: ServerOptions): McpServer {
       },
     },
     async ({ query }) =>
-      guard(async () => {
-        const { entries, limits } = context();
-        const q = query?.toLowerCase();
-        const templates = [];
-        for (const entry of entries) {
-          try {
-            const t = parseTemplate(await readTemplateEntry(entry, limits));
-            const item = {
-              name: entry.name,
-              origin: entry.origin,
-              ...(t.description ? { description: t.description } : {}),
-              ...(t.templateVersion ? { version: t.templateVersion } : {}),
-              format: t.version,
-              variables: t.variables,
-            };
-            if (!q || `${entry.name} ${t.name ?? ""} ${t.description ?? ""}`.toLowerCase().includes(q)) {
-              templates.push(item);
-            }
-          } catch (error) {
-            // One broken template shouldn't hide the others.
-            if (!q || entry.name.toLowerCase().includes(q)) {
-              templates.push({ name: entry.name, origin: entry.origin, error: toErrorPayload(error) });
-            }
-          }
-        }
-        return { templates };
-      }),
+      // Same listing as `skelpro list`.
+      guard(async () => ({ templates: await listTemplates({ cwd, home, query }) })),
   );
 
   server.registerTool(
@@ -168,31 +146,52 @@ export function createServer(options: ServerOptions): McpServer {
     {
       title: "Create a project from a template",
       description:
-        "Create a new project from a team template. Prefer this over writing boilerplate files by hand: " +
-        "it is faster and follows the team's conventions exactly. By default this is a dry run that returns " +
-        "the files it would create; show that plan to the user, then call again with dryRun: false to write " +
-        "them. It never overwrites existing files unless overwrite is true. After creating the project, " +
-        "read its AGENTS.md and follow it.",
+        "Create a new project, or add a feature module to an existing one, from a team template. Prefer this " +
+        "over writing boilerplate files by hand: it is faster and follows the team's conventions exactly. By " +
+        "default this is a dry run that returns the files it would create; show that plan to the user, then " +
+        "call again with dryRun: false to write them. It never overwrites existing files unless overwrite is " +
+        "true. For a module inside an existing project (\"add a payments module\"), set addToExisting: true and " +
+        "targetDir to the folder it belongs in. After creating a project, read its AGENTS.md and follow it.",
       inputSchema: {
         template: z.string().describe("Template name, as returned by list_templates."),
         targetDir: z
           .string()
-          .describe("Folder to create the project in, relative to the server's folder. Its name is the default projectName."),
+          .describe(
+            "Folder for the files, relative to the server's folder: a new project folder (its name is the default projectName), or with addToExisting, an existing folder in the project.",
+          ),
         variables: variablesSchema,
+        addToExisting: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "true: add the template's files to the existing targetDir (a feature module) without AGENTS.md, .skelpro.json or the skill. Default false: create a new project.",
+          ),
+        name: z.string().optional().describe("projectName for the template; defaults to targetDir's folder name."),
         dryRun: z.boolean().optional().default(true).describe("true (default): only return the plan. false: write the files."),
         overwrite: z.boolean().optional().default(false).describe("Replace files that already exist. Default false."),
       },
     },
-    async ({ template, targetDir, variables, dryRun, overwrite }) =>
+    async ({ template, targetDir, variables, addToExisting, name, dryRun, overwrite }) =>
       guard(async () => {
         const { entries, limits } = context();
         const target = assertInsideRoots(path.resolve(cwd, targetDir), roots);
+        if (addToExisting && !(fs.existsSync(target) && fs.statSync(target).isDirectory())) {
+          throw new SkelproError(
+            "not_found",
+            `${path.relative(cwd, target) || "."} doesn't exist; addToExisting adds files to an existing folder.`,
+            "Pass the existing folder the module belongs in, such as src/modules.",
+          );
+        }
         const entry = findTemplate(template, entries);
         const json = await readTemplateEntry(entry, limits);
         const result = await scaffoldProject({
           json,
           source: entry.location,
           targetDir: target,
+          projectName: name,
+          // An existing project already has its own AGENTS.md, manifest and skill.
+          agentFiles: !addToExisting,
           variables,
           dryRun: dryRun ?? true,
           overwrite: overwrite ?? false,
@@ -202,9 +201,11 @@ export function createServer(options: ServerOptions): McpServer {
           ? result.conflicts.length
             ? "Some files already exist. Show the plan and the conflicts to the user; call again with dryRun: false and overwrite: true only if they agree, or pick another targetDir."
             : "Show this plan to the user, then call scaffold_project again with dryRun: false to create the files."
-          : result.agentsMd
-            ? "Done. Read AGENTS.md in the new project and follow its conventions."
-            : "Done.";
+          : addToExisting
+            ? "Done. Review the added files; if the project has a .skelpro.json, run check_structure."
+            : result.agentsMd
+              ? "Done. Read AGENTS.md in the new project and follow its conventions."
+              : "Done.";
         return { ...result, targetDir: path.relative(cwd, result.targetDir) || ".", nextStep: next };
       }),
   );
@@ -216,7 +217,8 @@ export function createServer(options: ServerOptions): McpServer {
       description:
         "Check a project's folders and file names against its layout and rules (from its .skelpro.json, " +
         "or a named template): missing required folders, forbidden files, naming problems, missing companion " +
-        "files such as tests, and folders that aren't in the layout. Run this on your own work before saying " +
+        "files such as tests, imports that cross a layer boundary (each with its line and how to fix it), and " +
+        "folders that aren't in the layout. Run this on your own work before saying " +
         "you're done, and fix any errors it reports.",
       inputSchema: {
         projectDir: z.string().optional().default(".").describe("Project folder, relative to the server's folder."),
@@ -266,6 +268,58 @@ export function createServer(options: ServerOptions): McpServer {
   );
 
   server.registerTool(
+    "update_project",
+    {
+      title: "Update a project to its template's latest version",
+      description:
+        "Bring a project made from a template up to date with the template's current version, keeping the " +
+        "project's own changes: files only the template changed are replaced, files only the project changed " +
+        "are kept, and files both changed are merged (with conflict markers where they clash). By default this " +
+        "is a dry run that lists the changes; show them to the user, then call again with dryRun: false. " +
+        "After a real update, resolve any conflicts, then run check_structure.",
+      inputSchema: {
+        projectDir: z.string().optional().default(".").describe("Project folder (with a .skelpro.json), relative to the server's folder."),
+        template: z
+          .string()
+          .optional()
+          .describe("Template name from list_templates. Default: the template named in the project's .skelpro.json."),
+        variables: variablesSchema.describe("Values for variables the new template version adds."),
+        dryRun: z.boolean().optional().default(true).describe("true (default): only list the changes. false: write them."),
+        force: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Update even if the project has uncommitted changes. Only with the user's agreement."),
+      },
+    },
+    async ({ projectDir, template, variables, dryRun, force }) =>
+      guard(async () => {
+        const dir = assertInsideRoots(path.resolve(cwd, projectDir ?? "."), roots, "projectDir");
+        // Only named templates: never a URL or path taken from a project file.
+        const name = template ?? readManifest(dir).template?.name;
+        if (!name) {
+          throw new SkelproError(
+            "template_not_found",
+            "The project's .skelpro.json doesn't name its template.",
+            "Pass template with a name from list_templates.",
+          );
+        }
+        const { entries, limits } = context();
+        const entry = findTemplate(name, entries);
+        const json = await readTemplateEntry(entry, limits);
+        const result = await updateProject({ projectDir: dir, json, source: entry.location, variables, dryRun: dryRun ?? true, force: force ?? false, limits });
+        const nextStep = result.upToDate
+          ? "The project is up to date with its template."
+          : result.dryRun
+            ? "Show these changes to the user, then call update_project again with dryRun: false to apply them."
+            : result.conflicts.length
+              ? `Resolve the conflict markers in ${result.conflicts.join(", ")}, then run check_structure.`
+              : "Done. Review the changes with git diff, then run check_structure.";
+        return { ...result, projectDir: path.relative(cwd, dir) || ".", nextStep };
+      }),
+  );
+
+  server.registerTool(
     "save_template",
     {
       title: "Save a project as a template",
@@ -282,17 +336,24 @@ export function createServer(options: ServerOptions): McpServer {
           .record(z.string(), z.string())
           .optional()
           .describe('Values to turn into placeholders, e.g. {"projectName": "my-api", "port": "3000"}.'),
-        description: z.string().optional().describe("What the template creates (needs variables)."),
+        description: z.string().optional().describe("What the template creates (needs variables or inferLayout)."),
+        inferLayout: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "Make an agent-ready template: the layout and rules from the project's .skelpro.json, or a layout inferred from its folders (with TODO purposes to fill in). Files SkelPro generates are left out.",
+          ),
         include: z.array(z.string()).optional().describe("Globs to keep even if they'd be skipped."),
         exclude: z.array(z.string()).optional().describe("Extra globs to skip."),
         overwrite: z.boolean().optional().default(false).describe("Replace an existing template with this name."),
       },
     },
-    async ({ sourceDir, name, variables, description, include, exclude, overwrite }) =>
+    async ({ sourceDir, name, variables, description, include, exclude, overwrite, inferLayout }) =>
       guard(async () => {
         const source = assertInsideRoots(path.resolve(cwd, sourceDir), roots, "sourceDir");
-        if (description && !(variables && Object.keys(variables).length)) {
-          throw new SkelproError("invalid_input", "description only applies with variables (a v2 template).");
+        if (description && !(variables && Object.keys(variables).length) && !inferLayout) {
+          throw new SkelproError("invalid_input", "description only applies with variables or inferLayout (a v2 template).");
         }
         const nearest = findRepoTemplatesDir(cwd);
         const outDir = nearest ?? path.join(cwd, ".skelpro", "templates");
@@ -308,13 +369,16 @@ export function createServer(options: ServerOptions): McpServer {
           exclude,
           overwrite: overwrite ?? false,
           limits: context().limits,
+          inferLayout: inferLayout ?? false,
         });
         return {
           ...result,
           templatePath: path.relative(cwd, result.templatePath),
-          nextStep: result.replacements
-            ? "Check the replacements for anything unexpected, then commit the template."
-            : "Commit the template so the team can use it.",
+          nextStep: result.layout?.todo.length
+            ? `Ask the user what belongs in ${result.layout.todo.join(", ")}, and replace those TODO purposes in the template's layout. Then commit it.`
+            : result.replacements
+              ? "Check the replacements for anything unexpected, then commit the template."
+              : "Commit the template so the team can use it.",
         };
       }),
   );

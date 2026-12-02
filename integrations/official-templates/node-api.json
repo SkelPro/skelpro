@@ -1,0 +1,128 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
+  "skelpro": 2,
+  "name": "node-api",
+  "version": "1.2.0",
+  "description": "HTTP API in TypeScript on Node.js, with routes, services, tests, Docker and CI",
+  "variables": {
+    "projectName": {
+      "type": "string",
+      "description": "npm package name",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "description": {
+      "type": "string",
+      "default": "An HTTP API"
+    },
+    "port": {
+      "type": "number",
+      "default": 3000
+    },
+    "docker": {
+      "type": "boolean",
+      "default": true,
+      "description": "Add a Dockerfile and .dockerignore"
+    },
+    "ci": {
+      "type": "boolean",
+      "default": true,
+      "description": "Add a GitHub Actions workflow (build, test, skelpro check)"
+    },
+    "specs": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add a specs/ folder for spec-driven development (spec, plan and tasks per feature)"
+    }
+  },
+  "files": {
+    "package.json": "{\n  \"name\": \"{{projectName}}\",\n  \"version\": \"0.1.0\",\n  \"description\": \"{{description}}\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"engines\": {\n    \"node\": \">=22\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc\",\n    \"start\": \"node dist/server.js\",\n    \"test\": \"node --test \\\"dist/**/*.test.js\\\"\",\n    \"check\": \"npx -y skelpro check\"\n  },\n  \"devDependencies\": {\n    \"@types/node\": \"^22.0.0\",\n    \"typescript\": \"^5.6.0\"\n  }\n}\n",
+    "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2022\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"strict\": true,\n    \"outDir\": \"dist\",\n    \"rootDir\": \"src\"\n  },\n  \"include\": [\"src\"]\n}\n",
+    ".gitignore": "node_modules/\ndist/\n.env\n",
+    "README.md": "# {{projectName}}\n\n{{description}}\n\n```bash\nnpm install\nnpm run build\nnpm start   # http://localhost:{{port}}\nnpm test\n```\n\nSettings come from environment variables; see `.env.example`.\n",
+    "src": {
+      "server.ts": "import { createServer } from \"node:http\";\nimport { config } from \"./config.js\";\nimport { route } from \"./routes/index.js\";\n\ncreateServer(route).listen(config.port, () => {\n  console.log(`{{projectName}} listening on http://localhost:${config.port}`);\n});\n",
+      "routes": {
+        "index.ts": "import type { IncomingMessage, ServerResponse } from \"node:http\";\nimport { health } from \"../services/health.js\";\n\nexport function route(req: IncomingMessage, res: ServerResponse): void {\n  if (req.url === \"/health\") {\n    res.writeHead(200, { \"content-type\": \"application/json\" });\n    res.end(JSON.stringify(health()));\n    return;\n  }\n  res.writeHead(404).end();\n}\n"
+      },
+      "services": {
+        "health.ts": "export function health(): { status: \"ok\" } {\n  return { status: \"ok\" };\n}\n",
+        "health.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { health } from \"./health.js\";\n\ntest(\"health is ok\", () => {\n  assert.deepEqual(health(), { status: \"ok\" });\n});\n"
+      },
+      "config.ts": "/** Settings from environment variables (see .env.example). */\nexport const config = {\n  port: Number(process.env.PORT ?? {{port}}),\n};\n"
+    },
+    "tests": {
+      "README.md": "Integration tests that call the running API go here.\n"
+    },
+    ".env.example": "# Copy to .env for local settings. Never commit .env.\nPORT={{port}}\n",
+    "Dockerfile": {
+      "$when": "docker",
+      "$content": "# Build\nFROM node:22-alpine AS build\nWORKDIR /app\nCOPY package*.json ./\nRUN npm install\nCOPY tsconfig.json ./\nCOPY src ./src\nRUN npm run build\n\n# Run\nFROM node:22-alpine\nWORKDIR /app\nENV NODE_ENV=production\nCOPY package*.json ./\nRUN npm install --omit=dev\nCOPY --from=build /app/dist ./dist\nUSER node\nEXPOSE {{port}}\nCMD [\"node\", \"dist/server.js\"]\n"
+    },
+    ".dockerignore": {
+      "$when": "docker",
+      "$content": "node_modules\ndist\n.env\n.git\n"
+    },
+    ".github": {
+      "$when": "ci",
+      "workflows": {
+        "ci.yml": "name: CI\n\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v5\n      - uses: actions/setup-node@v5\n        with:\n          node-version: 22\n      - run: npm install\n      - run: npm run build\n      - run: npm test\n      - name: Check project structure\n        run: npx -y skelpro check --format github\n"
+      }
+    },
+    "specs": {
+      "$when": "specs",
+      "README.md": "# Specs\n\nWrite down what a feature should do before anyone, person or coding agent, builds it.\n\n1. Copy `_template/` to a numbered folder, such as `001-invoice-export/`.\n2. `spec.md`: the problem, who it's for, and how we'll know it works. What, not how.\n3. `plan.md`: how it will be built in this codebase, following `constitution.md`.\n4. `tasks.md`: the plan as small steps, each one testable.\n5. Build it task by task, then run `npx -y skelpro check`.\n\nCoding agents: read `constitution.md` and the feature's `spec.md` and `plan.md` before writing code, and tick off `tasks.md` as you go.\n\nThe shape (one folder per feature with spec.md, plan.md and tasks.md) is the same one GitHub Spec Kit uses.\n",
+      "constitution.md": "# {{projectName}} constitution\n\nThe rules every change follows. Keep it short, and change it deliberately.\n\n## Principles\n\n- Code goes where the project layout in AGENTS.md says; `npx -y skelpro check` must pass.\n- Every feature starts with a spec in specs/ and ships with tests.\n- TODO: add your team's principles (security, performance, accessibility, dependencies...).\n\n## Definition of done\n\n- The spec's acceptance criteria are met.\n- Tests pass and cover the new behaviour.\n- `npx -y skelpro check` reports no errors.\n",
+      "_template": {
+        "spec.md": "# Feature: <name>\n\n## Problem\n\nWhat's wrong or missing today, and for whom.\n\n## What it does\n\nThe behaviour, from the user's point of view. No implementation details.\n\n## Acceptance criteria\n\n- [ ] Given ..., when ..., then ...\n\n## Out of scope\n\n- ...\n",
+        "plan.md": "# Plan: <name>\n\n## Approach\n\nHow it will be built, and which folders it touches (see the layout in AGENTS.md).\n\n## Changes\n\n- New files:\n- Changed files:\n\n## Risks and open questions\n\n- ...\n",
+        "tasks.md": "# Tasks: <name>\n\nSmall steps, in order. Each one ends with its tests passing.\n\n- [ ] 1. ...\n- [ ] 2. ...\n- [ ] Run `npx -y skelpro check` and fix any errors\n"
+      }
+    }
+  },
+  "layout": {
+    "src/routes": {
+      "purpose": "HTTP route handlers, one file per resource",
+      "naming": "kebab-case"
+    },
+    "src/services": {
+      "purpose": "Business logic; no HTTP code",
+      "naming": "kebab-case"
+    },
+    "tests": {
+      "purpose": "Integration tests",
+      "required": true
+    },
+    "specs": {
+      "purpose": "Specs, one folder per feature: read its spec.md and plan.md before writing code",
+      "$when": "specs"
+    }
+  },
+  "rules": [
+    {
+      "id": "service-tests",
+      "match": "src/services/*.ts",
+      "expect": "src/services/*.test.ts",
+      "severity": "warn"
+    },
+    {
+      "id": "no-root-scripts",
+      "forbid": "*.js",
+      "except": [
+        "*.config.js"
+      ],
+      "severity": "error"
+    },
+    {
+      "id": "services-no-http",
+      "from": "src/services/**",
+      "mustNotImport": "src/routes/**",
+      "fix": "services hold business logic only; keep HTTP handling in src/routes/ and call the service from there"
+    }
+  ],
+  "agents": {
+    "instructions": "Use npm. Run `npm run build && npm test` before finishing. Keep HTTP handling in src/routes and logic in src/services. Read settings through src/config.ts, never process.env elsewhere.",
+    "pointerFiles": [
+      "CLAUDE.md"
+    ]
+  }
+}

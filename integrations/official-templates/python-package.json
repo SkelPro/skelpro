@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SkelPro/skelpro/main/schema/template-v2.json",
+  "skelpro": 2,
+  "name": "python-package",
+  "version": "1.0.0",
+  "description": "Python package with pyproject.toml, a src layout and pytest",
+  "variables": {
+    "projectName": { "type": "string", "description": "Distribution name on PyPI", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "description": { "type": "string", "default": "A Python package" },
+    "pythonVersion": { "type": "enum", "options": ["3.10", "3.11", "3.12", "3.13"], "default": "3.12" }
+  },
+  "files": {
+    "pyproject.toml": "[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"\n\n[project]\nname = \"{{projectName}}\"\nversion = \"0.1.0\"\ndescription = \"{{description}}\"\nrequires-python = \">={{pythonVersion}}\"\n\n[project.optional-dependencies]\ndev = [\"pytest\"]\n\n[tool.hatch.build.targets.wheel]\npackages = [\"src/{{snake projectName}}\"]\n",
+    ".gitignore": "__pycache__/\n*.pyc\n.venv/\ndist/\n",
+    "README.md": "# {{projectName}}\n\n{{description}}\n\n```bash\npython -m venv .venv\n. .venv/bin/activate\npip install -e \".[dev]\"\npytest\n```\n",
+    "src": {
+      "{{snake projectName}}": {
+        "__init__.py": "\"\"\"{{description}}\"\"\"\n\n__version__ = \"0.1.0\"\n",
+        "core.py": "def greet(name: str) -> str:\n    return f\"Hello, {name}!\"\n"
+      }
+    },
+    "tests": {
+      "test_core.py": "from {{snake projectName}}.core import greet\n\n\ndef test_greet():\n    assert greet(\"Ada\") == \"Hello, Ada!\"\n"
+    }
+  },
+  "layout": {
+    "src/{{snake projectName}}": { "purpose": "The package's code", "naming": "snake_case", "required": true },
+    "tests": { "purpose": "pytest tests, test_<module>.py", "naming": "snake_case", "required": true }
+  },
+  "rules": [
+    { "id": "module-tests", "match": "src/{{snake projectName}}/*.py", "expect": "tests/test_*.py", "severity": "info" }
+  ],
+  "agents": {
+    "instructions": "Use a virtual environment and `pip install -e \".[dev]\"`. Run `pytest` before finishing. Keep code under src/{{snake projectName}}.",
+    "pointerFiles": ["CLAUDE.md"]
+  }
+}

@@ -21,8 +21,30 @@ import {
 
 export const MANIFEST_FILE = ".skelpro.json";
 export const AGENTS_FILE = "AGENTS.md";
-/** Ends the layout section, so agents verify their own work against it. */
-export const CHECK_HINT = "Check structure with `npx skelpro check`.";
+/** The template a project was made from (or last updated to), for `skelpro update`. */
+export const BASE_TEMPLATE_FILE = ".skelpro/base-template.json";
+
+export interface BaseSnapshot {
+  skelproBase: 1;
+  /** projectName when the project was made, which the template may use without declaring it. */
+  projectName: string;
+  template: unknown;
+}
+
+export function baseSnapshot(template: unknown, projectName: string): string {
+  const snapshot: BaseSnapshot = { skelproBase: 1, projectName, template };
+  return `${JSON.stringify(snapshot, null, 2)}\n`;
+}
+/**
+ * Ends every AGENTS.md SkelPro writes, so agents in this project reach for
+ * SkelPro instead of hand-writing boilerplate, and check their own work.
+ */
+export const CREATING_NEW_CODE = [
+  "## Creating new code",
+  "",
+  "- New projects, services and modules: use the `skelpro` skill, or run `npx -y skelpro list` to see templates. Do not hand-write boilerplate a template already provides.",
+  "- Before finishing any task, run `npx -y skelpro check` and fix all errors.",
+].join("\n");
 /** Put this line in a template's own AGENTS.md to choose where the layout goes. */
 export const LAYOUT_MARKER = "<!-- skelpro:layout -->";
 
@@ -56,9 +78,17 @@ export function resolveLayout(template: ParsedTemplate, vars: Variables): Resolv
 export function resolveRules(template: ParsedTemplate, vars: Variables): Rule[] {
   return template.rules.map((rule) => {
     const r = (glob: string) => renderString(glob, vars, `rule "${rule.id}"`);
-    return "forbid" in rule
-      ? { ...rule, forbid: r(rule.forbid), ...(rule.except ? { except: rule.except.map(r) } : {}) }
-      : { ...rule, match: r(rule.match), expect: r(rule.expect) };
+    if ("forbid" in rule) return { ...rule, forbid: r(rule.forbid), ...(rule.except ? { except: rule.except.map(r) } : {}) };
+    if ("mustNotImport" in rule) {
+      return {
+        ...rule,
+        from: r(rule.from),
+        mustNotImport: r(rule.mustNotImport),
+        ...(rule.except ? { except: rule.except.map(r) } : {}),
+        ...(rule.fix ? { fix: r(rule.fix) } : {}),
+      };
+    }
+    return { ...rule, match: r(rule.match), expect: r(rule.expect) };
   });
 }
 
@@ -72,7 +102,7 @@ export function layoutSection(layout: ResolvedLayout): string {
     const notes = [entry.naming ? `${entry.naming} names` : "", entry.required ? "required" : ""].filter(Boolean);
     return `- \`${p}/\`: ${lowerFirst(entry.purpose)}${notes.length ? ` (${notes.join(", ")})` : ""}`;
   });
-  return `## Project layout\n\n${lines.join("\n")}\n\n${CHECK_HINT}\n`;
+  return `## Project layout\n\n${lines.join("\n")}\n`;
 }
 
 /**
@@ -101,14 +131,40 @@ export function agentsMarkdown(options: {
     doc = doc.replace(`\n${LAYOUT_MARKER}`, "").replace(LAYOUT_MARKER, "");
   }
 
+  if (!/^##\s+Creating new code\s*$/im.test(doc)) doc = `${trimEnd(doc)}\n\n${CREATING_NEW_CODE}`;
+
   return `${trimEnd(doc)}\n`;
 }
 
-/** One line pointing at AGENTS.md, with a link that works from the pointer's folder. */
-export function pointerContent(pointerPath: string): string {
+/** The pointer every project gets, so Claude Code (which reads CLAUDE.md, not AGENTS.md) sees the conventions. */
+export const CLAUDE_FILE = "CLAUDE.md";
+
+/** True for CLAUDE.md files, which can import AGENTS.md with an `@path` line. */
+export const isClaudeFile = (p: string) => path.posix.basename(p.replace(/\\/g, "/")) === CLAUDE_FILE;
+
+/** Relative path from the pointer's folder to AGENTS.md. */
+function agentsLink(pointerPath: string): string {
   const dir = path.posix.dirname(pointerPath.replace(/\\/g, "/"));
-  const link = path.posix.relative(dir, AGENTS_FILE) || AGENTS_FILE;
-  return `See [AGENTS.md](${link}) for this project's conventions and layout.\n`;
+  return path.posix.relative(dir, AGENTS_FILE) || AGENTS_FILE;
+}
+
+/** The `@AGENTS.md` line that makes Claude Code load AGENTS.md into every session. */
+export const claudeImport = (pointerPath: string) => `@${agentsLink(pointerPath)}`;
+
+/** True if a CLAUDE.md already imports AGENTS.md. */
+export const importsAgents = (content: string, pointerPath: string) =>
+  content.split(/\r?\n/).some((line) => line.trim() === claudeImport(pointerPath));
+
+/**
+ * A file pointing at AGENTS.md. CLAUDE.md imports it (`@AGENTS.md`), so
+ * Claude Code actually loads it; other files get a link that works from
+ * their folder.
+ */
+export function pointerContent(pointerPath: string): string {
+  if (isClaudeFile(pointerPath)) {
+    return `This project's conventions and layout are in AGENTS.md, imported here for Claude Code.\n\n${claudeImport(pointerPath)}\n`;
+  }
+  return `See [AGENTS.md](${agentsLink(pointerPath)}) for this project's conventions and layout.\n`;
 }
 
 /** Where a template came from, safe to commit: no local absolute paths, no URL credentials. */
@@ -167,8 +223,9 @@ export function addAgentFiles(
 
   if (markdown !== undefined) {
     out[AGENTS_FILE] = markdown;
-    for (const pointer of template.agents?.pointerFiles ?? []) {
-      const p = pointer.replace(/^\.\//, "").replace(/\\/g, "/");
+    // CLAUDE.md always: Claude Code doesn't read AGENTS.md on its own.
+    const listed = (template.agents?.pointerFiles ?? []).map((p) => p.replace(/^\.\//, "").replace(/\\/g, "/"));
+    for (const p of new Set([CLAUDE_FILE, ...listed])) {
       // A file the template wrote itself wins over the generated pointer.
       if (!hasPath(files, p)) out[p] = pointerContent(p);
     }

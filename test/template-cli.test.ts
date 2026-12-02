@@ -109,7 +109,8 @@ describe("save --var", { timeout: 90_000 }, () => {
     fs.writeFileSync(path.join(work, "p", "a.txt"), "hello");
     const r = await cli("save", "t", "./p", "--var", "owner=nobody");
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/owner: value "nobody" was not found/);
+    // Warnings go to stderr, like errors, so stdout stays clean for scripts.
+    expect(r.stderr).toMatch(/Warning: --var owner: value "nobody" was not found/);
   });
 
   it("refuses --description without --var", async () => {
@@ -136,7 +137,7 @@ describe("agent-ready output", { timeout: 90_000 }, () => {
     const r = await cli("create", "api", "./agent.json");
     expect(r.status, r.stderr).toBe(0);
     expect(read("api/AGENTS.md")).toBe(
-      "# api\n\nRun npm test.\n\n## Project layout\n\n- `tests/`: integration tests (required)\n\nCheck structure with `npx skelpro check`.\n",
+      "# api\n\nRun npm test.\n\n## Project layout\n\n- `tests/`: integration tests (required)\n\n## Creating new code\n\n- New projects, services and modules: use the `skelpro` skill, or run `npx -y skelpro list` to see templates. Do not hand-write boilerplate a template already provides.\n- Before finishing any task, run `npx -y skelpro check` and fix all errors.\n",
     );
     expect(read("api/CLAUDE.md")).toMatch(/AGENTS\.md/);
     expect(JSON.parse(read("api/.skelpro.json")).template).toEqual({ name: "agent-api", source: "../agent.json" });
@@ -174,7 +175,9 @@ describe("info", { timeout: 60_000 }, () => {
   it("--json prints only parseable JSON", async () => {
     const r = await cli("info", "./service.json", "--json");
     expect(r.status, r.stderr).toBe(0);
-    const info = JSON.parse(r.stdout);
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({ ok: true, command: "info", warnings: [] });
+    const info = out.result;
     expect(info.version).toBe(2);
     expect(Object.keys(info.variables)).toEqual(["projectName", "owner", "port", "docker"]);
     expect(info.files).toContain("Dockerfile");

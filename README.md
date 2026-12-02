@@ -2,6 +2,8 @@
 
 SkelPro helps developers create consistent project structures quickly using reusable templates.
 
+**Your AI coding agent builds new projects and modules from your team's templates instead of improvising, and checks its own work.** Install the skill once (`npx skelpro install-skill --global`, plus `--agent copilot` for GitHub Copilot), then ask Claude Code, Codex, Gemini CLI, Cursor or Copilot for "a new API service" as usual.
+
 ## Sentencified Overview
 
 > **Note:** This document uses the Sentencification technique, a proposed technical writing pattern for creating sentence-level overviews that improve document comprehension.
@@ -22,6 +24,8 @@ SkelPro helps developers create consistent project structures quickly using reus
 12. SkelPro provides update notifications for new releases.
 13. Developers can contribute improvements through the contribution guidelines.
 14. SkelPro is licensed under the Apache License 2.0.
+15. AI coding agents such as Claude Code and Codex can use SkelPro without being told to, through its Agent Skill and the AGENTS.md and CLAUDE.md files in every project.
+16. `skelpro check` lets people and agents confirm that a project still follows its template's layout.
 
 ---
 
@@ -31,6 +35,8 @@ SkelPro is a fast command-line tool that creates project structures from reusabl
 
 It helps developers avoid repetitive setup tasks by generating consistent development environments in seconds.
 
+It's built for AI coding agents as much as for people. An agent that knows about SkelPro creates a new service with one command, from the template your team approved, instead of writing dozens of files from memory. It then reads the project's conventions and runs `skelpro check` before it finishes.
+
 With built-in Git worktree support, SkelPro also enables developers and AI agents to work on isolated branches without interfering with the main project.
 
 ---
@@ -39,8 +45,10 @@ With built-in Git worktree support, SkelPro also enables developers and AI agent
 
 - **JSON Templates** — Define complete project structures using simple JSON files.
 - **Template Variables** — One template, many projects: `{{placeholders}}`, case helpers and optional files.
-- **Agent-Ready Projects** — Every project starts with `AGENTS.md`, pointer files and a `.skelpro.json` manifest.
+- **Agent Skill** — Claude Code and Codex reach for SkelPro on their own when a task needs a new project or module.
+- **Agent-Ready Projects** — Every project starts with `AGENTS.md`, a `CLAUDE.md` that imports it, and a `.skelpro.json` manifest.
 - **Structure Checks** — `skelpro check` reports drift from the layout, in CI, pre-commit hooks or by agents.
+- **Template Updates** — `skelpro update` pulls a template's improvements into projects made from it, merging with your own changes.
 - **MCP Server** — Coding agents (Claude, Cursor, Copilot) list templates, create projects and check structure as tool calls.
 - **Quick Scaffolding** — Generate folders and files instantly from templates.
 - **Interactive Mode** — Guided prompts for common project setup workflows.
@@ -63,7 +71,7 @@ Install SkelPro globally using npm:
 npm install -g skelpro
 ```
 
-> **Prerequisite:** Node.js version 20 or higher is required.
+> **Prerequisite:** Node.js 20.19+, 22.12+ or 23+ is required.
 
 ---
 
@@ -83,13 +91,17 @@ SkelPro displays available actions and guides users through common workflows.
 
 | Command | Description |
 |---------|-------------|
-| `skelpro launch` | Start the interactive CLI interface |
+| `skelpro launch` | Start the interactive menu (needs a terminal) |
+| `skelpro list` | List the templates available here |
 | `skelpro save <name> <path>` | Save an existing project as a reusable JSON template |
-| `skelpro create <project> <template>` | Generate a project from a template |
+| `skelpro create <project> <template>` | Generate a project from a template (a name from `skelpro list`, a file or a URL) |
 | `skelpro info <template>` | Show a template's name, description, variables and files |
 | `skelpro init-agents [path]` | Add `AGENTS.md`, pointer files and `.skelpro.json` to an existing project |
 | `skelpro check [path]` | Check a project's structure against its layout and rules |
+| `skelpro update [path]` | Update a project to its template's latest version, keeping your changes |
+| `skelpro install-hooks [path]` | Run `check` automatically: a Claude Code Stop hook, a pre-commit hook and a GitHub Actions workflow |
 | `skelpro mcp` | Start the MCP server for coding agents |
+| `skelpro install-skill` | Install the Agent Skill so coding agents (Claude Code, Codex, Gemini CLI, Cursor, Copilot) know when to use SkelPro |
 | `skelpro agents spawn\|list\|cleanup` | Isolated Git worktrees for coding agents, one per task |
 | `skelpro cleanup <repoPath> <worktreePath>` | Remove a worktree made by `create --worktree` (deprecated) |
 | `skelpro --help` | Display available commands |
@@ -105,6 +117,9 @@ SkelPro displays available actions and guides users through common workflows.
 | `--var <name=value>` | Set a template variable (repeatable) |
 | `--vars <file>` | Read template variables from a JSON file |
 | `-y, --yes` | Use defaults and never prompt; missing variables are an error |
+| `--dry-run` | Show the files that would be created, without writing anything |
+| `-f, --force` | Replace files that already exist (otherwise `create` refuses and lists them) |
+| `--into <dir>` | Add the template's files to an existing folder (a feature module); see [Adding a module](docs/templates.md#adding-a-module-to-an-existing-project) |
 | `-i, --install` | Install dependencies after scaffolding |
 | `-w, --worktree` | Create as a new repository with a worktree (deprecated; use `skelpro agents spawn`) |
 | `-b, --branch <name>` | Specify the Git branch name for a worktree |
@@ -115,21 +130,24 @@ SkelPro displays available actions and guides users through common workflows.
 |--------|-------------|
 | `--var <name=value>` | Replace this value with `{{name}}`, making a v2 template (repeatable) |
 | `--description <text>` | Description for a v2 template |
+| `--infer-layout` | Make an agent-ready v2 template: layout and rules from `.skelpro.json`, or inferred from the folders |
 | `--include <glob>` | Always keep matching paths, even if ignored (repeatable) |
 | `--exclude <glob>` | Also skip matching paths (repeatable) |
+| `--dry-run` | Show what would be saved, without writing the template |
+| `-f, --force` | Replace an existing template file |
 
-### `info`
+### `list`
 
 | Option | Description |
 |--------|-------------|
-| `--json` | Print machine-readable JSON |
+| `--query <text>` | Only templates whose name or description contains this text |
 
 ### `init-agents`
 
 | Option | Description |
 |--------|-------------|
-| `--pointer <file>` | Pointer file linking to `AGENTS.md` (repeatable; default `CLAUDE.md`) |
-| `--no-pointers` | Don't add any pointer files |
+| `--pointer <file>` | Another pointer file linking to `AGENTS.md`, besides `CLAUDE.md` (repeatable) |
+| `--no-pointers` | Don't add any pointer files, not even `CLAUDE.md` |
 | `--dry-run` | Show what would change without writing anything |
 | `-f, --force` | Regenerate an existing `.skelpro.json` |
 
@@ -137,7 +155,7 @@ SkelPro displays available actions and guides users through common workflows.
 
 | Option | Description |
 |--------|-------------|
-| `--template <path>` | Check against a template instead of `.skelpro.json` |
+| `--template <template>` | Check against a template (name, file or URL) instead of `.skelpro.json` |
 | `--var <name=value>` | Template variable, with `--template` (repeatable) |
 | `--json` | Print the report as JSON |
 | `--format <format>` | `text` (default), `json` or `github` (pull request annotations) |
@@ -145,6 +163,25 @@ SkelPro displays available actions and guides users through common workflows.
 | `--fix` | Create missing required folders (never moves, renames or deletes) |
 | `--staged` | Only report problems in staged files (for pre-commit hooks) |
 | `--changed` | Only report problems in staged, unstaged and untracked files |
+
+### `update`
+
+| Option | Description |
+|--------|-------------|
+| `--template <template>` | Template to update to (name, file or URL); default: the one in `.skelpro.json` |
+| `--var <name=value>` | Value for a variable the new template version adds (repeatable) |
+| `--dry-run` | Show what would change, without writing anything |
+| `--check` | Exit 1 if an update is available, without writing (for CI) |
+| `-f, --force` | Update even if the project has uncommitted changes |
+| `--json` | Print the result as JSON |
+
+### `install-hooks`
+
+| Option | Description |
+|--------|-------------|
+| `--only <kinds>` | Only these hooks, comma-separated: `claude`, `git`, `github` (default: all three) |
+| `--dry-run` | Show what would change without writing anything |
+| `--json` | Print the result as JSON |
 
 ### `cleanup`
 
@@ -176,14 +213,39 @@ SkelPro displays available actions and guides users through common workflows.
 | Option | Description |
 |--------|-------------|
 | `--root <folder>` | Another folder the server may create projects in (repeatable) |
-| `--print-config` | Print the JSON most MCP clients need, then exit |
+| `--print-config [client]` | Print setup for `json` (default; Cursor, Claude Desktop...), `claude` or `codex`, then exit |
+
+### `install-skill`
+
+| Option | Description |
+|--------|-------------|
+| `-g, --global` | Install in your personal folders (`~/.claude/skills`, `~/.agents/skills`...), for all your projects |
+| `--agent <agents>` | `claude`, `codex`, `gemini`, `cursor`, `copilot` or `all`; repeatable or comma-separated. Default: `claude,codex`, which Gemini CLI and Cursor read too |
+| `-f, --force` | Replace a copy you edited, or a `skelpro` skill SkelPro didn't install |
+| `--dry-run` | Show what would change without writing anything |
 
 ### Global
 
 | Option | Description |
 |--------|-------------|
+| `--json` | On every command: print one JSON object on stdout (see below) |
 | `-q, --quiet` | Don't print news or update notices |
 | `-v, --version` | Show the installed SkelPro version |
+
+Run `skelpro <command> --help` for examples.
+
+### Output for scripts and agents
+
+With `--json`, every command prints exactly one JSON object on stdout, in the same shape; progress and logs go to stderr:
+
+```json
+{ "ok": true, "command": "create", "result": { "projectDir": "...", "filesCreated": 5 }, "nextSteps": ["cd invoices-api", "npm install"], "warnings": [] }
+{ "ok": false, "command": "create", "error": { "code": "missing_variable", "message": "...", "fix": "..." } }
+```
+
+Exit codes: `0` success, `1` a problem with the input (the error says how to fix it), `2` SkelPro itself failed. (`skelpro check` uses `1` for structure problems and `2` when it can't run.)
+
+SkelPro never prompts without a terminal: a missing variable is an error that lists what's needed. News and update checks are skipped when output isn't a terminal, and when `CI`, `NO_COLOR`, `SKELPRO_QUIET` or `NO_UPDATE_NOTIFIER` is set.
 
 ---
 
@@ -233,6 +295,8 @@ skelpro save node-api ./my-api --var projectName=my-api --var port=3000
 
 `my-api` (and variants such as `MyApi`) becomes `{{projectName}}` everywhere, and SkelPro prints every replacement so you can check it.
 
+Add `--infer-layout` to make it agent-ready in the same step: the template gets the project's folder layout and rules (from its `.skelpro.json`, or inferred from its folders, with TODO purposes to fill in), and leaves out the files SkelPro generates. See [An agent-ready template in one step](docs/templates.md#an-agent-ready-template-in-one-step---infer-layout).
+
 Templates without variables keep working exactly as before. See the [template reference](docs/templates.md) for the full format: variable types, case helpers, optional files with `$when`, escaping, and the JSON Schema for editor autocomplete.
 
 ### Agent-Ready Templates
@@ -240,16 +304,16 @@ Templates without variables keep working exactly as before. See the [template re
 A v2 template can describe what each folder is for (`layout`), structure rules (`rules`) and instructions for coding agents (`agents`). Every project created from it then starts with:
 
 - **`AGENTS.md`**: the template's instructions plus a generated "Project layout" section that coding agents read.
-- **Pointer files** such as `CLAUDE.md`: one line linking to `AGENTS.md`, for tools that read their own file.
+- **`CLAUDE.md`**: imports `AGENTS.md` (`@AGENTS.md`), so Claude Code, which doesn't read `AGENTS.md` itself, gets the same conventions. Templates can add more pointer files, such as `GEMINI.md`.
 - **`.skelpro.json`**: a manifest of the template, the variable values used, and the layout and rules.
 
 See [Agent-ready templates](docs/templates.md#agent-ready-templates) for the format.
 
-For a project that wasn't made with SkelPro, run `skelpro init-agents` in its folder. It adds the same three files, with a starting layout guessed from the folders that exist and a TODO for each one to fill in. It never overwrites an existing `AGENTS.md` or pointer file; use `--dry-run` to preview. See [Existing projects](docs/templates.md#existing-projects-skelpro-init-agents).
+For a project that wasn't made with SkelPro, run `skelpro init-agents` in its folder. It adds the same three files, with a starting layout guessed from the folders that exist and a TODO for each one to fill in. It never overwrites an existing `AGENTS.md` or pointer file (an existing `CLAUDE.md` only gets an `@AGENTS.md` line added); use `--dry-run` to preview. See [Existing projects](docs/templates.md#existing-projects-skelpro-init-agents).
 
 ### Checking Structure
 
-`skelpro check` compares a project with the layout and rules in its `.skelpro.json` and reports drift: missing required folders, forbidden files, naming problems, missing companion files such as tests, and folders that aren't in the layout.
+`skelpro check` compares a project with the layout and rules in its `.skelpro.json` and reports drift: missing required folders, forbidden files, naming problems, missing companion files such as tests, imports that cross a boundary (such as a route importing the database layer), and folders that aren't in the layout.
 
 ```bash
 skelpro check                  # exit code 0 = clean, 1 = errors, 2 = SkelPro couldn't run
@@ -259,24 +323,62 @@ skelpro check --fix            # create missing required folders
 skelpro check --staged         # in a pre-commit hook
 ```
 
-Generated `AGENTS.md` files tell coding agents to run it before they finish. See [Checking a project](docs/templates.md#checking-a-project-skelpro-check), including copy-paste setup for [CI](docs/templates.md#in-ci) and [pre-commit hooks](docs/templates.md#as-a-pre-commit-hook).
+Generated `AGENTS.md` files tell coding agents to run it before they finish. To make it automatic, `skelpro install-hooks` adds a Claude Code Stop hook (when Claude finishes, problems in the files it changed send it back to fix them), a pre-commit hook and a GitHub Actions workflow, without overwriting anything. See [Checking a project](docs/templates.md#checking-a-project-skelpro-check), including copy-paste setup for [CI](docs/templates.md#in-ci) and [pre-commit hooks](docs/templates.md#as-a-pre-commit-hook).
+
+### Updating Projects
+
+When a template improves, `skelpro update` brings the projects made from it up to date. Files only the template changed get the new version, files only you changed are kept, and files you both changed are merged, with Git-style conflict markers where the changes clash.
+
+```bash
+skelpro update --dry-run   # what would change
+skelpro update             # apply it, then review with git diff
+skelpro update --check     # in CI: exit 1 if an update is available
+```
+
+Every new project keeps a copy of its template in `.skelpro/base-template.json` so updates can tell your changes from the template's. See [Updating a project](docs/templates.md#updating-a-project-skelpro-update).
 
 ---
 
 ## Use With AI Agents
 
-SkelPro includes an [MCP](https://modelcontextprotocol.io) server, so coding agents can use your team's templates instead of improvising boilerplate. Agents can list templates, see their variables and conventions, create projects (as a dry run first), check a project's structure, and save a project as a new template.
+Coding agents such as Claude Code, Codex, Gemini CLI, Cursor and GitHub Copilot can use SkelPro instead of improvising boilerplate: one command produces the team's exact project layout. Three pieces make that happen.
 
-Add it to your agent:
+**1. The Agent Skill tells agents when to use SkelPro.** Agents read a skill's description at the start of every session and load the rest when a task matches ("start a new API", "add a service"). Install it once per project, and commit it:
+
+```bash
+npx skelpro install-skill                  # .claude/skills and .agents/skills: Claude Code, Codex, Gemini CLI, Cursor
+npx skelpro install-skill --agent copilot  # also .github/skills, for GitHub Copilot
+npx skelpro install-skill --global         # your personal folders, for every project
+```
+
+Projects created from v2 templates, and `skelpro init-agents`, include the skill automatically (`--no-skill` to opt out). The skill is instructions only (two Markdown files, no scripts), ships inside the npm package so it always matches the CLI version, and is never overwritten once you've edited it. See [which folder each agent reads, and why the skill is safe to install](docs/mcp.md#the-agent-skill).
+
+**2. AGENTS.md and CLAUDE.md tell agents in every project.** Generated `AGENTS.md` files end with a short "Creating new code" section: use SkelPro for new projects and modules, and run `npx -y skelpro check` before finishing. Codex reads `AGENTS.md`; the generated `CLAUDE.md` imports it (`@AGENTS.md`) for Claude Code. Because these files and the skill are committed with the project, everyone who clones it gets the same behaviour from their agent, without installing anything.
+
+**3. The CLI and MCP server do the work.** Agents run the CLI with `--json` (one JSON object out, with a `fix` on every error and `nextSteps` on success), or call SkelPro's [MCP](https://modelcontextprotocol.io) server for typed tools:
 
 ```bash
 claude mcp add skelpro -- npx -y skelpro mcp   # Claude Code
+codex mcp add skelpro -- npx -y skelpro mcp    # Codex
 npx skelpro mcp --print-config                 # the JSON for Cursor, Claude Desktop and others
 ```
 
-Templates come from `.skelpro/templates/` in the repository, `~/.skelpro/templates/`, and URLs you list in `~/.skelpro/config.json`. The server never fetches a URL an agent supplies, only writes inside the folder it was started in (plus any `--root`), never overwrites files unless asked, and caps template size.
+The server is also listed in the official [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.SkelPro/skelpro`.
+
+Templates come from `.skelpro/templates/` in the repository, `~/.skelpro/templates/`, and URLs you list in `~/.skelpro/config.json`. Neither the CLI's `list` nor the MCP server fetches a URL an agent supplies; the server only writes inside the folder it was started in (plus any `--root`), nothing is overwritten unless asked, and template size is capped.
 
 See [Using SkelPro with AI agents](docs/mcp.md) for setup in each client, the tools, and the safety rules.
+
+**Claude Code plugin.** The skill and the MCP server also come as one Claude Code plugin, generated from this repository into [integrations/claude-plugin](integrations/claude-plugin) (`npm run build:plugin`), to publish as `SkelPro/skelpro-plugin`:
+
+```bash
+claude plugin marketplace add SkelPro/skelpro-plugin
+claude plugin install skelpro@skelpro
+```
+
+**Official templates.** Tested, agent-ready starters (`node-api`, `fastapi-service`, `go-service`, `cli-tool`, `python-package`, `feature-module`) live in [integrations/official-templates](integrations/official-templates), to publish as `SkelPro/templates`. The service templates come with a Dockerfile, CI that runs `skelpro check`, and, with `--var specs=true`, a `specs/` folder for spec-driven development.
+
+**Measuring it.** [evals/agent-adoption](evals/agent-adoption) gives Claude Code and Codex real prompts that don't mention SkelPro and records whether they use it (`npm run eval:agents -- --agent claude`).
 
 ---
 
