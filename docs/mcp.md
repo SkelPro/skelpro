@@ -126,7 +126,7 @@ Some clients can't start `npx` directly on Windows. If the server doesn't start,
 
 ### MCP Registry
 
-SkelPro is listed in the official [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.SkelPro/skelpro`, which clients and MCP directories use to find and install servers. The entry is [server.json](../server.json); the release workflow updates its version and publishes it after each npm release.
+SkelPro is listed in the official [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.SkelPro/skelpro`, which clients and MCP directories use to find and install servers. The entry is [server.json](../server.json). After each npm release, the release workflow runs [mcp-registry.yml](../.github/workflows/mcp-registry.yml), which waits until npm serves the new version and then publishes `server.json` with that version. To register a version that is already on npm, run that workflow by hand: Actions → "Publish to the MCP Registry" → Run workflow, with the version.
 
 ## Tools
 

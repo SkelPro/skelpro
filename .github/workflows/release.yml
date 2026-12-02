@@ -14,6 +14,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      # Set only when this run published a new version.
+      version: ${{ steps.release.outputs.version }}
 
     steps:
       - name: Checkout
@@ -58,18 +61,15 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
 
-      # List the new version in the official MCP Registry
-      # (registry.modelcontextprotocol.io), which MCP clients and directories
-      # read. It only stores server.json; the package itself is on npm.
-      # Signs in with this workflow's OIDC token, so no secret is needed. A
-      # registry outage must not fail an npm release that already happened.
-      - name: Publish to the MCP Registry
-        if: steps.release.outputs.version
-        continue-on-error: true
-        env:
-          MCP_PUBLISHER_VERSION: v1.8.9
-        run: |
-          node scripts/sync-server-json.mjs
-          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
-          ./mcp-publisher login github-oidc
-          ./mcp-publisher publish
+  # List the new version in the official MCP Registry. A separate job, so a
+  # registry problem never touches the npm release that already happened, and
+  # it can be re-run on its own (or run by hand for any version).
+  mcp-registry:
+    needs: release
+    if: needs.release.outputs.version
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/mcp-registry.yml
+    with:
+      version: ${{ needs.release.outputs.version }}

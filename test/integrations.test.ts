@@ -46,19 +46,36 @@ describe("MCP Registry entry (server.json)", () => {
     ]);
   });
 
-  it("the sync script copies the version (run by the release workflow)", () => {
+  const syncIn = (args: string[], pkgVersion = "9.8.7") => {
     for (const f of ["package.json", "server.json", "scripts/sync-server-json.mjs"]) {
       fs.mkdirSync(path.dirname(path.join(work, f)), { recursive: true });
       fs.copyFileSync(path.join(REPO_ROOT, f), path.join(work, f));
     }
     const pkg = JSON.parse(fs.readFileSync(path.join(work, "package.json"), "utf8"));
-    fs.writeFileSync(path.join(work, "package.json"), JSON.stringify({ ...pkg, version: "9.8.7" }));
+    fs.writeFileSync(path.join(work, "package.json"), JSON.stringify({ ...pkg, version: pkgVersion }));
+    const r = spawnSync(process.execPath, [path.join(work, "scripts", "sync-server-json.mjs"), ...args], { encoding: "utf8" });
+    return { r, server: JSON.parse(fs.readFileSync(path.join(work, "server.json"), "utf8")) };
+  };
 
-    const r = spawnSync(process.execPath, [path.join(work, "scripts", "sync-server-json.mjs")], { encoding: "utf8" });
+  it("the sync script copies the version (run by the release workflow)", () => {
+    const { r, server } = syncIn([]);
     expect(r.status, r.stderr).toBe(0);
-    const server = JSON.parse(fs.readFileSync(path.join(work, "server.json"), "utf8"));
     expect(server.version).toBe("9.8.7");
     expect(server.packages[0].version).toBe("9.8.7");
+  });
+
+  it("the sync script takes a version to register a release already on npm", () => {
+    const { r, server } = syncIn(["v3.0.0"]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(server.version).toBe("3.0.0");
+    expect(server.packages[0].version).toBe("3.0.0");
+  });
+
+  it("the sync script rejects something that isn't a version", () => {
+    const { r, server } = syncIn(["latest"]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/not a version/);
+    expect(server.version).not.toBe("latest");
   });
 });
 
